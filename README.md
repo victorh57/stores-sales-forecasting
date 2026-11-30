@@ -31,10 +31,20 @@ pip install -r requirements.txt
 ## Récupération des données
 
 1. Créer un token API sur kaggle.com (Settings → API → Create New Token).
-2. Placer `kaggle.json` dans `~/.kaggle/` (ne jamais le versionner).
+2. Enregistrer le jeton dans `~/.kaggle/access_token` (nouveaux jetons) ou placer `kaggle.json` dans `~/.kaggle/` (ancien format). Ne jamais le versionner.
 3. Accepter le règlement de la compétition sur Kaggle, puis télécharger les données :
 
 ```bash
 kaggle competitions download -c store-sales-time-series-forecasting -p data/raw
 unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 ```
+
+## Avancement
+
+| Étape | Notebook | Résultat |
+|---|---|---|
+| Analyse exploratoire | `notebooks/01_exploration.ipynb` | données faussées avant le 01/06/2015, cible en `log1p`, saisonnalités |
+| Validation et modèles de référence | `notebooks/02_baselines.ipynb` | RMSLE validation : moyenne 0,524 → gradient boosting **0,403** |
+
+Validation : les 16 derniers jours connus (31/07 → 15/08/2017), entraînement sur les données antérieures.
+Le code partagé est dans `src/` : `data.py` (chargement, panel), `features.py` (variables), `evaluate.py` (métrique, dates).
