@@ -1,6 +1,11 @@
-# Projet Data Science — Kaggle
+# Store Sales — Time Series Forecasting
 
-Projet de data science basé sur un jeu de données Kaggle (à définir).
+Projet de data science basé sur la compétition Kaggle
+[Store Sales - Time Series Forecasting](https://www.kaggle.com/competitions/store-sales-time-series-forecasting).
+
+**Objectif :** prévoir les ventes journalières par magasin et par famille de produits
+pour la chaîne de supermarchés équatorienne Favorita (horizon de 16 jours).
+Métrique d'évaluation : RMSLE.
 
 ## Structure
 
@@ -27,8 +32,9 @@ pip install -r requirements.txt
 
 1. Créer un token API sur kaggle.com (Settings → API → Create New Token).
 2. Placer `kaggle.json` dans `~/.kaggle/` (ne jamais le versionner).
-3. Télécharger le jeu de données :
+3. Accepter le règlement de la compétition sur Kaggle, puis télécharger les données :
 
 ```bash
-kaggle datasets download -d <owner>/<dataset> -p data/raw --unzip
+kaggle competitions download -c store-sales-time-series-forecasting -p data/raw
+unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 ```
