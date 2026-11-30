@@ -44,9 +44,9 @@ unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 | Étape | Notebook | Résultat |
 |---|---|---|
 | Analyse exploratoire | `notebooks/01_exploration.ipynb` | données faussées avant le 01/06/2015, cible en `log1p`, saisonnalités |
-| Validation et modèles de référence | `notebooks/02_baselines.ipynb` | RMSLE validation : moyenne 0,524 → gradient boosting **0,403** |
+| Validation et modèles de référence | `notebooks/02_baselines.ipynb` | RMSLE validation : moyenne 0,524 → gradient boosting **0,404** |
 
 Validation : les 16 derniers jours connus (31/07 → 15/08/2017), entraînement sur les données antérieures.
-Les promotions non enregistrées (142 magasin-jours à 0 promotion sans baisse des ventes, dont 5 dans le test)
-sont détectées et interpolées dans `src/data.py`.
+Les promotions non enregistrées (142 magasin-jours à 0 promotion ou presque, sans baisse des ventes, dont 5 dans le test)
+sont détectées et remplacées dans `src/data.py` (tests : `python -m pytest`).
 Le code partagé est dans `src/` : `data.py` (chargement, panel, correction des promotions), `features.py` (variables), `evaluate.py` (métrique, dates).
