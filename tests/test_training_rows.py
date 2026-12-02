@@ -88,3 +88,14 @@ def test_training_rows_retire_les_lignes_exclues():
 
 def test_periode_du_seisme():
     assert EARTHQUAKE == (pd.Timestamp('2016-04-16'), pd.Timestamp('2016-05-15'))
+
+
+def test_params_remplace_les_hyperparametres_sans_modifier_PARAMS():
+    from src.model import PARAMS, fit
+    before = dict(PARAMS)
+    df = make_df().assign(x=lambda d: d.store_nbr.astype(float), sales=0.0, onpromotion=0.0, is_test=False,
+                          id=0, family_name='A')
+    model = fit(df, FIT_END, features=['x'], params={'max_iter': 5, 'learning_rate': 0.2})
+    assert (model.max_iter, model.learning_rate) == (5, 0.2)
+    assert model.max_leaf_nodes == PARAMS['max_leaf_nodes']
+    assert PARAMS == before

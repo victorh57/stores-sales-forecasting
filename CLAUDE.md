@@ -22,7 +22,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
 - **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
   de scikit-learn.
-- Tests : `.venv\Scripts\python -m pytest` (34 tests, ~2 s). Les lancer avant tout commit.
+- Tests : `.venv\Scripts\python -m pytest` (35 tests, ~2 s). Les lancer avant tout commit.
 - Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min pour
   les modèles par horizon. Les lancer en arrière-plan. Exécuter un notebook :
   `.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace notebooks/XX.ipynb`.
@@ -41,7 +41,8 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 - `model.py` : `fit`/`predict`, règles post-prévision (`apply_dead_rule` : 0 pour les séries sans vente sur 28 jours
   et pour les magasins fermés le dernier jour connu), `baseline`, `gbm`, `gbm_by_horizon` (un modèle par groupe de
   jours, `HORIZON_GROUPS`), `backtest(raw, fit_ends, build_df, models)`. Option `exclude` (de `training_rows`, `fit`,
-  `gbm`, `gbm_by_horizon`) : lignes retirées de l'entraînement ; **`exclude=anomalous_rows`** retire les jours de
+  `gbm`, `gbm_by_horizon`) : lignes retirées de l'entraînement ; option `params` : hyperparamètres qui remplacent
+  ceux de `PARAMS` ; **`exclude=anomalous_rows`** retire les jours de
   fermeture de magasin (`store_closure_days`), retenu depuis le notebook 07 : à passer dans toutes les expériences.
 - Cible : `y = log1p(sales)` ; prévisions en log puis `expm1`.
 
@@ -69,17 +70,17 @@ nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'
 dominent le score quand elles arrivent ; SCHOOL AND OFFICE SUPPLIES (rentrée scolaire) reste la famille la plus mal
 prévue. Le biais de niveau est faible (−0,017 en log, ventes prévues à ~96 %) : le corriger ne ferait gagner que 0,0007.
 Retirer la période du séisme (avril-mai 2016) dégrade le score (notebook 07). GROCERY II est très sous-estimée (−0,22).
+Les hyperparamètres sont sur un plateau : 8 variantes de `PARAMS`, toutes à ±0,001 (notebook 08) ; on garde `PARAMS`.
 
 ## Prochaines étapes
 
-Plan issu de la revue du 02/12/2026 (étapes 0 et 1 faites : biais, nettoyage). Tri rapide avec `gbm()` (retard 16),
+Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages). Tri rapide avec `gbm()` (retard 16),
 confirmation des variantes retenues avec `gbm_by_horizon`, toujours avec `exclude=anomalous_rows`.
 
-1. **Réglage des hyperparamètres** (`PARAMS`, jamais réglés) : `learning_rate` 0,03 avec 1 200 itérations,
-   `min_samples_leaf` 50 / 200 / 400, `max_leaf_nodes` 63 / 255, `max_features` 0,5 / 0,8.
-2. **Ensembles** : moyenne de 3 graines (avec `max_features` < 1), mélange de variantes.
-3. **Cible relative** au niveau récent (`y − mean_14`), puis mélange avec la cible actuelle.
-4. Période d'entraînement (`TRAIN_START` 2016-01-01 / 2016-08-15) et pondération des données récentes (`sample_weight`).
-5. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]`.
-6. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
-7. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission v3 (sur demande).
+1. **Ensembles** : moyenne de 3 graines avec `params={'max_features': 0.5}` (ne coûte que +0,0004 seul,
+   notebook 08), mélange de variantes.
+2. **Cible relative** au niveau récent (`y − mean_14`), puis mélange avec la cible actuelle.
+3. Période d'entraînement (`TRAIN_START` 2016-01-01 / 2016-08-15) et pondération des données récentes (`sample_weight`).
+4. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]`.
+5. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
+6. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission v3 (sur demande).

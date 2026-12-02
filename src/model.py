@@ -64,14 +64,16 @@ def dead_series(df, fit_end, window=DEAD_WINDOW):
     return recent.groupby(['store_nbr', 'family']).y.apply(lambda s: s.fillna(0).sum() == 0)
 
 
-def fit(df, fit_end, seed=0, features=None, exclude=None):
+def fit(df, fit_end, seed=0, features=None, exclude=None, params=None):
     """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
     Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`.
-    `exclude` : lignes d'entraînement à retirer (cf. `training_rows`)."""
+    `exclude` : lignes d'entraînement à retirer (cf. `training_rows`).
+    `params` : hyperparamètres qui remplacent ceux de `PARAMS` (ex. `{'learning_rate': 0.03}`)."""
     features = feature_columns(df) if features is None else list(features)
     rows = training_rows(df, fit_end, exclude)
     model = HistGradientBoostingRegressor(
-        **PARAMS, categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
+        **{**PARAMS, **(params or {})},
+        categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
     model.fit(rows[features], rows.y)
     return model
 
@@ -117,12 +119,13 @@ def predict(model, df, fit_end, closed_store_rule=True):
     return horizon
 
 
-def gbm(seed=0, closed_store_rule=True, features=None, exclude=None):
+def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
     `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`)."""
     def run(df, fit_end):
         cols = features(df) if callable(features) else features
-        return predict(fit(df, fit_end, seed=seed, features=cols, exclude=exclude), df, fit_end, closed_store_rule)
+        model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params)
+        return predict(model, df, fit_end, closed_store_rule)
     return run
 
 
@@ -174,7 +177,8 @@ def backtest(raw, fit_ends, build_df, models):
 HORIZON_GROUPS = [(1, 4), (5, 8), (9, 12), (13, 16)]
 
 
-def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True, exclude=None):
+def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True, exclude=None,
+                   params=None):
     """Un gradient boosting par groupe de jours de l'horizon, sous la forme attendue par `backtest`.
 
     `build_df_lag(raw, fit_end, min_lag)` construit les variables avec le retard minimum demandé
@@ -191,7 +195,7 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
         parts = []
         for a, b in groups:
             dfg = build_df_lag(raw, fit_end, b)
-            h = predict(fit(dfg, fit_end, seed=seed, exclude=exclude), dfg, fit_end, closed_store_rule)
+            h = predict(fit(dfg, fit_end, seed=seed, exclude=exclude, params=params), dfg, fit_end, closed_store_rule)
             day = (h.date - fit_end).dt.days
             parts.append(h.loc[(day >= a) & (day <= b), keys + ['pred_log']].assign(horizon_group=f'{a}-{b}'))
             del dfg

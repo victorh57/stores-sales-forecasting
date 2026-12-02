@@ -1,0 +1,72 @@
+"""Réglage des hyperparamètres du gradient boosting : une variante de `PARAMS` à la fois, évaluée sur les
+5 fenêtres de validation (modèle à retard 16, entraînement sans les jours de fermeture).
+
+Lancer depuis la racine du projet :
+    .venv\\Scripts\\python experiments\\tuning.py                       # grille complète, graine 0 (≈ 1 h)
+    .venv\\Scripts\\python experiments\\tuning.py --seed 1 --variants "référence" "lr 0,03 × 1200"
+    .venv\\Scripts\\python experiments\\tuning.py --horizon --variants "référence" "..."   # par horizon
+Résultats : reports/results/tuning_scores[_seed1][_horizon].csv (présentés dans notebooks/08_reglages.ipynb).
+"""
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from src.data import load_raw, build_panel                      # noqa: E402
+from src.features import build_features                         # noqa: E402
+from src.evaluate import BACKTEST_FIT_ENDS                      # noqa: E402
+from src.model import backtest, gbm, gbm_by_horizon, anomalous_rows, PARAMS  # noqa: E402
+
+RESULTS = ROOT / 'reports' / 'results'
+
+# Écarts à PARAMS (lr 0,05, 600 itérations, 127 feuilles, 100 lignes min. par feuille, l2 1,0)
+VARIANTS = {
+    'référence': {},
+    'lr 0,03 × 1200': {'learning_rate': 0.03, 'max_iter': 1200},
+    'feuilles min. 50': {'min_samples_leaf': 50},
+    'feuilles min. 200': {'min_samples_leaf': 200},
+    'feuilles min. 400': {'min_samples_leaf': 400},
+    '63 feuilles': {'max_leaf_nodes': 63},
+    '255 feuilles': {'max_leaf_nodes': 255},
+    'max_features 0,5': {'max_features': 0.5},
+    'max_features 0,8': {'max_features': 0.8},
+}
+
+
+def build_df_lag(raw, fit_end, min_lag=16):
+    panel = build_panel(raw['train'], raw['test'], known_until=fit_end)
+    return build_features(panel, raw['stores'], raw['holidays'], min_lag=min_lag)
+
+
+def build_df(raw, fit_end):
+    return build_df_lag(raw, fit_end)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--seed', type=int, default=0)
+    parser.add_argument('--horizon', action='store_true', help='modèles par horizon (gbm_by_horizon)')
+    parser.add_argument('--variants', nargs='+', default=list(VARIANTS), choices=list(VARIANTS))
+    args = parser.parse_args()
+    raw = load_raw()
+    if args.horizon:
+        models = {n: gbm_by_horizon(raw, build_df_lag, seed=args.seed, exclude=anomalous_rows, params=VARIANTS[n])
+                  for n in args.variants}
+    else:
+        models = {n: gbm(seed=args.seed, exclude=anomalous_rows, params=VARIANTS[n]) for n in args.variants}
+    print('PARAMS de référence :', PARAMS, flush=True)
+    scores, _ = backtest(raw, BACKTEST_FIT_ENDS, build_df, models)
+    suffix = (f'_seed{args.seed}' if args.seed else '') + ('_horizon' if args.horizon else '')
+    out = RESULTS / f'tuning_scores{suffix}.csv'
+    out.parent.mkdir(parents=True, exist_ok=True)
+    scores.to_csv(out, index=False)
+    print(f'{out} écrit')
+    tab = scores.pivot(index='window', columns='model', values='RMSLE')[args.variants]
+    print(tab.round(4).to_string())
+    print((tab.sub(tab['référence'], axis=0)).mean().round(4).to_string())
+
+
+if __name__ == '__main__':
+    main()
