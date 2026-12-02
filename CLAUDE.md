@@ -1,0 +1,74 @@
+# CLAUDE.md — Store Sales Forecasting (Kaggle)
+
+Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par jour pour 54 magasins × 33 familles
+(1 782 séries) sur 16 jours (16 → 31/08/2017). Métrique : RMSLE. Dépôt : `victorh57/stores-sales-forecasting`.
+
+## Règles du projet (à respecter impérativement)
+
+- **Aucune solution ni aucun indice en ligne** : ne jamais chercher sur Internet de notebooks, discussions, solutions
+  ou astuces liés à cette compétition. Tout doit venir de l'analyse des données. La documentation des bibliothèques
+  (pandas, scikit-learn…) reste autorisée.
+- **Git** : ne pas commiter avant que l'utilisateur ait pu relire (il lance souvent `/code-review` sur le diff en cours),
+  sauf s'il demande explicitement « commit ». Ne pousser (`git push`) que sur demande explicite. Travail direct sur `main`.
+- **Kaggle** : ne soumettre que sur demande explicite (limite de 5 soumissions par jour). Les fichiers vont dans
+  `submissions/` (exclu de git).
+- Répondre et documenter **en français** (notebooks, docstrings, messages de commit).
+
+## Environnement
+
+- Windows, Python 3.13, environnement `.venv` : `.venv\Scripts\python`, `.venv\Scripts\jupyter`, `.venv\Scripts\kaggle`.
+- Jeton Kaggle dans `~/.kaggle/access_token` (nouveau format de jeton, pas de `kaggle.json`). Ne jamais l'afficher.
+- Données brutes dans `data/raw/` (non versionnées) ; les retélécharger avec
+  `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
+- **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
+  de scikit-learn.
+- Tests : `.venv\Scripts\python -m pytest` (26 tests, ~2 s). Les lancer avant tout commit.
+- Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min pour
+  les modèles par horizon. Les lancer en arrière-plan. Exécuter un notebook :
+  `.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace notebooks/XX.ipynb`.
+
+## Code (`src/`)
+
+- `data.py` : `load_raw`, `build_panel` (grille complète date × magasin × famille à partir du 2015-06-01, avant :
+  ventes non enregistrées), correction des promotions non enregistrées (`fix_promo_gaps`, 142 magasin-jours).
+  **`known_until`** : dernier jour dont les ventes sont connues. En validation, passer la fin de l'entraînement ;
+  pour le modèle final, laisser la valeur par défaut (15/08/2017).
+- `features.py` : `build_features(panel, stores, holidays, min_lag=16)`. Toutes les variables issues des ventes ont
+  un retard ≥ `min_lag` ; un df construit avec `min_lag = h` ne vaut que pour prévoir les jours 1 à h.
+  `FEATURE_GROUPS` (ablation), `add_extra_features` (groupes expérimentaux non retenus).
+- `evaluate.py` : `rmse_log` (RMSLE sur cibles en log1p), `BACKTEST_FIT_ENDS` (5 fenêtres de validation),
+  `unforeseen_closures` (jours de fermeture imprévisible, exclus du score).
+- `model.py` : `fit`/`predict`, règles post-prévision (`apply_dead_rule` : 0 pour les séries sans vente sur 28 jours
+  et pour les magasins fermés le dernier jour connu), `baseline`, `gbm`, `gbm_by_horizon` (un modèle par groupe de
+  jours, `HORIZON_GROUPS`), `backtest(raw, fit_ends, build_df, models)`.
+- Cible : `y = log1p(sales)` ; prévisions en log puis `expm1`.
+
+## Validation et décision
+
+- **5 fenêtres de 16 jours** (4 quinzaines de juin à août 2017 + 16 → 31/08/2016), entraînement sur les données
+  antérieures à chaque fenêtre. Comparer les modèles sur la **RMSLE moyenne hors fermetures imprévisibles**.
+- Règle de décision : retenir une variante si elle améliore **au moins 4 fenêtres sur 5** avec un gain moyen
+  **≥ 0,005** ; pour une règle rare, aucune fenêtre dégradée et un gain là où elle s'applique. Bruit : ±0,001 d'une
+  graine à l'autre, ±0,015 d'une fenêtre à l'autre. Un gain systématique sur 5/5 fenêtres peut justifier une exception
+  (à expliquer).
+- La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036).
+
+## Résultats (02/12/2026)
+
+| Étape | Notebook | Validation (5 fenêtres) | Kaggle public |
+|---|---|---|---|
+| Référence : moyenne 14 j + jour de semaine | 04 | 0,437 | |
+| v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
+| **v2 : modèles par horizon (4 groupes)** | 06 | **0,3863** | **0,4227** |
+
+Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
+nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
+dominent le score quand elles arrivent ; SCHOOL AND OFFICE SUPPLIES (rentrée scolaire) reste la famille la plus mal
+prévue.
+
+## Prochaines étapes
+
+1. **Affiner le début de l'horizon** : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]` dans
+   `gbm_by_horizon`, évaluer sur les 5 fenêtres et regarder l'erreur **jour par jour** (le gain moyen attendu est
+   petit, 0,001–0,003, car seuls les jours 1 à 3 changent).
+2. Retester les agrégats (`add_extra_features`, avec le même `min_lag`) avec les modèles par horizon.
