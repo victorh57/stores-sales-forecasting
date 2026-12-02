@@ -46,12 +46,14 @@ unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 | Analyse exploratoire | `notebooks/01_exploration.ipynb` | données faussées avant le 01/06/2015, cible en `log1p`, saisonnalités |
 | Validation et modèles de référence | `notebooks/02_baselines.ipynb` | RMSLE validation : moyenne 0,524 → gradient boosting **0,404** |
 | Première soumission Kaggle | `notebooks/03_submission.ipynb` | RMSLE Kaggle (public) : **0,431** |
-| Validation sur 5 fenêtres de 16 jours | `notebooks/04_backtest.ipynb` | RMSLE moyenne (5 fenêtres) : référence 0,485 → gradient boosting **0,438** ; 0,391 sur les 4 fenêtres 2017 |
+| Validation sur 5 fenêtres de 16 jours | `notebooks/04_backtest.ipynb` | RMSLE moyenne (5 fenêtres) : référence 0,437 → gradient boosting **0,390** |
 
 Validation : 5 fenêtres de 16 jours (4 quinzaines consécutives de juin à août 2017, et 16 → 31/08/2016),
 entraînement sur les données antérieures à chaque fenêtre. Les jours de fermeture imprévisible (magasin qui
 vendait le dernier jour connu et tombe à 0 sur toutes ses familles) sont exclus du score :
 `src.evaluate.unforeseen_closures`, appliqué par `src.model.backtest`.
+Règles appliquées aux prévisions (`src.model.apply_dead_rule`) : 0 pour les séries sans vente sur les
+28 derniers jours connus, et pour les magasins fermés le dernier jour connu.
 Les promotions non enregistrées (142 magasin-jours à 0 promotion ou presque, sans baisse des ventes, dont 5 dans le test)
 sont détectées et remplacées dans `src/data.py` (tests : `python -m pytest`).
 Le code partagé est dans `src/` : `data.py` (chargement, panel, correction des promotions), `features.py` (variables), `evaluate.py` (métrique, dates).

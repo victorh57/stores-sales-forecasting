@@ -39,26 +39,45 @@ def horizon_rows(df, fit_end):
     return df[(df.date > fit_end) & (df.date <= fit_end + pd.Timedelta(days=HORIZON))].copy()
 
 
-def apply_dead_rule(df, horizon, pred, fit_end):
-    """Prévision 0 pour les séries sans vente sur les `DEAD_WINDOW` derniers jours connus.
-    Une série absente de cette période (pas de ligne) n'est pas considérée comme morte."""
+def closed_stores(df, fit_end):
+    """Magasins fermés le dernier jour connu : 0 vente sur toutes leurs familles le jour `fit_end`,
+    alors qu'ils ont déjà vendu avant (un magasin pas encore ouvert relève de la règle des séries mortes).
+    Ne s'applique pas si `fit_end` est un 1er janvier ou un 25 décembre (fermetures d'un jour normales).
+
+    Dans l'historique (2014-2017), 5 des 8 fermetures de magasin ont duré de 38 à 110 jours
+    (ex. magasin 18 à partir du 15/08/2016) et 3 de 1 à 4 jours : prévoir 0 sur tout l'horizon a raison
+    dans la majorité des cas et évite alors une erreur très coûteuse (cf. notebook 04)."""
+    if (fit_end.month, fit_end.day) in {(1, 1), (12, 25)}:
+        return set()
+    last = df[df.date == fit_end].groupby('store_nbr').y.sum()
+    sold_before = df[df.date < fit_end].groupby('store_nbr').y.max() > 0
+    return set(last.index[(last == 0) & sold_before.reindex(last.index, fill_value=False)])
+
+
+def apply_dead_rule(df, horizon, pred, fit_end, closed_store_rule=True):
+    """Prévision 0 pour :
+    - les séries sans vente sur les `DEAD_WINDOW` derniers jours connus (une série absente de cette
+      période, sans ligne, n'est pas considérée comme morte) ;
+    - si `closed_store_rule`, toutes les séries des magasins fermés le dernier jour connu (`closed_stores`)."""
     keys = pd.MultiIndex.from_frame(horizon[['store_nbr', 'family']])
-    dead = dead_series(df, fit_end).reindex(keys, fill_value=False).to_numpy(dtype=bool)
-    return np.where(dead, 0.0, pred)
+    zero = dead_series(df, fit_end).reindex(keys, fill_value=False).to_numpy(dtype=bool)
+    if closed_store_rule:
+        zero = zero | horizon.store_nbr.isin(closed_stores(df, fit_end)).to_numpy()
+    return np.where(zero, 0.0, pred)
 
 
-def predict(model, df, fit_end):
-    """Prévision en log1p des 16 jours suivant `fit_end`, règle des zéros appliquée.
+def predict(model, df, fit_end, closed_store_rule=True):
+    """Prévision en log1p des 16 jours suivant `fit_end`, règles des zéros appliquées.
     Renvoie les lignes de l'horizon avec une colonne `pred_log`."""
     horizon = horizon_rows(df, fit_end)
     pred = np.clip(model.predict(horizon[feature_columns(df)]), 0, None)
-    horizon['pred_log'] = apply_dead_rule(df, horizon, pred, fit_end)
+    horizon['pred_log'] = apply_dead_rule(df, horizon, pred, fit_end, closed_store_rule)
     return horizon
 
 
-def gbm(seed=0):
+def gbm(seed=0, closed_store_rule=True):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu."""
-    return lambda df, fit_end: predict(fit(df, fit_end, seed=seed), df, fit_end)
+    return lambda df, fit_end: predict(fit(df, fit_end, seed=seed), df, fit_end, closed_store_rule)
 
 
 def baseline(df, fit_end):

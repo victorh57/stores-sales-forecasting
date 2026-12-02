@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from src.evaluate import BACKTEST_FIT_ENDS, HORIZON, unforeseen_closures, window_name, window_scores
-from src.model import apply_dead_rule
+from src.model import apply_dead_rule, closed_stores
 
 FIT_END = pd.Timestamp('2017-01-31')
 
@@ -90,3 +90,53 @@ def test_la_regle_des_zeros_ne_touche_pas_une_serie_absente_de_l_historique_rece
     assert by_series[(1, 0)] == 0      # morte → 0
     assert by_series[(2, 1)] == 1      # absente de l'historique → prévision du modèle conservée
     assert by_series[(1, 1)] == 1 and by_series[(2, 0)] == 1
+
+
+# --- règle des magasins fermés ----------------------------------------------------------------
+
+def _apply(df, **kw):
+    h = horizon_of(df)
+    out = apply_dead_rule(df, h, np.ones(len(h)), FIT_END, **kw)
+    return pd.Series(out, index=h.index).groupby(h.store_nbr).max()
+
+
+def test_un_magasin_ferme_le_dernier_jour_connu_est_prevu_a_zero():
+    df = make_df()
+    set_y(df, 1, [FIT_END])
+    by_store = _apply(df)
+    assert by_store[1] == 0 and by_store[2] == 1
+    assert closed_stores(df, FIT_END) == {1}
+
+
+def test_la_regle_des_magasins_fermes_peut_etre_desactivee():
+    df = make_df()
+    set_y(df, 1, [FIT_END])
+    assert _apply(df, closed_store_rule=False)[1] == 1
+
+
+def test_un_magasin_ferme_la_veille_mais_ouvert_le_dernier_jour_n_est_pas_touche():
+    df = make_df()
+    set_y(df, 1, [FIT_END - pd.Timedelta(days=1)])
+    assert closed_stores(df, FIT_END) == set()
+    assert _apply(df)[1] == 1
+
+
+def test_un_magasin_dont_une_seule_famille_vend_zero_le_dernier_jour_n_est_pas_ferme():
+    df = make_df()
+    set_y(df, 1, [FIT_END], family=0)
+    assert closed_stores(df, FIT_END) == set()
+
+
+def test_un_magasin_jamais_ouvert_n_est_pas_un_magasin_ferme():
+    # relève de la règle des séries mortes, pas de celle-ci
+    df = make_df()
+    set_y(df, 1, df.date[df.date <= FIT_END].unique())
+    assert closed_stores(df, FIT_END) == set()
+
+
+def test_pas_de_regle_un_premier_janvier():
+    jan1 = pd.Timestamp('2017-01-01')
+    df = make_df()
+    for s in (1, 2):
+        set_y(df, s, [jan1])
+    assert closed_stores(df, jan1) == set()
