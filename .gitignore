@@ -24,3 +24,6 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# Soumissions Kaggle (prévisions dérivées des données)
+submissions/
