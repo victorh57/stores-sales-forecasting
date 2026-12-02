@@ -13,9 +13,48 @@ PARAMS = dict(learning_rate=0.05, max_iter=600, max_leaf_nodes=127, min_samples_
               l2_regularization=1.0, early_stopping=False)
 
 
-def training_rows(df, fit_end):
-    """Lignes d'entraînement : hors 25/12, hors jours antérieurs à la première vente de la série."""
+EARTHQUAKE = (pd.Timestamp('2016-04-16'), pd.Timestamp('2016-05-15'))   # séisme de Manabí et ventes d'aide
+
+
+def store_closure_days(df, fit_end):
+    """Magasin-jours fermés de l'historique (≤ `fit_end`) : toutes les familles du magasin à 0 vente,
+    alors que le magasin a déjà vendu avant. Les 1er janvier (fermeture normale) ne comptent pas,
+    les 25/12 sont absents des données. Renvoie un DataFrame (store_nbr, date) des jours fermés."""
+    past = df[(df.date <= fit_end) & df.y.notna()]
+    sd = past.groupby(['date', 'store_nbr']).y.sum().unstack()
+    closed = (sd == 0) & (sd > 0).cummax().shift(1, fill_value=False)
+    closed &= ~((closed.index.month == 1) & (closed.index.day == 1))[:, None]
+    out = closed.stack()
+    return out[out].index.to_frame(index=False)[['store_nbr', 'date']]
+
+
+def anomalous_rows(df, fit_end, closures=True, after_reopen=0, periods=()):
+    """Masque des lignes de `df` à retirer de l'entraînement (aligné sur l'index de `df`) :
+
+    - `closures` : jours de fermeture d'un magasin (`store_closure_days`) ;
+    - `after_reopen` : en plus, les `after_reopen` jours qui suivent la fin de chaque fermeture, dont les
+      variables de retard lisent encore les zéros de la fermeture ;
+    - `periods` : périodes (début, fin) retirées pour tous les magasins (ex. `EARTHQUAKE`).
+    Seuls les jours ≤ `fit_end` servent à détecter les fermetures."""
+    mask = pd.Series(False, index=df.index)
+    if closures:
+        days = store_closure_days(df, fit_end)
+        if after_reopen > 0 and len(days):
+            days = pd.concat([days.assign(date=days.date + pd.Timedelta(days=k))
+                              for k in range(after_reopen + 1)]).drop_duplicates()
+        keys = pd.MultiIndex.from_frame(df[['store_nbr', 'date']])
+        mask |= keys.isin(pd.MultiIndex.from_frame(days))
+    for start, end in periods:
+        mask |= (df.date >= start) & (df.date <= end)
+    return mask
+
+
+def training_rows(df, fit_end, exclude=None):
+    """Lignes d'entraînement : hors 25/12, hors jours antérieurs à la première vente de la série.
+    `exclude` : fonction (df, fit_end) → masque booléen des lignes à retirer en plus (cf. `anomalous_rows`)."""
     m = (df.date >= TRAIN_START) & (df.date <= fit_end) & ~df.closed & df.has_sold & df.y.notna()
+    if exclude is not None:
+        m &= ~exclude(df, fit_end)
     return df[m]
 
 
@@ -25,11 +64,12 @@ def dead_series(df, fit_end, window=DEAD_WINDOW):
     return recent.groupby(['store_nbr', 'family']).y.apply(lambda s: s.fillna(0).sum() == 0)
 
 
-def fit(df, fit_end, seed=0, features=None):
+def fit(df, fit_end, seed=0, features=None, exclude=None):
     """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
-    Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`."""
+    Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`.
+    `exclude` : lignes d'entraînement à retirer (cf. `training_rows`)."""
     features = feature_columns(df) if features is None else list(features)
-    rows = training_rows(df, fit_end)
+    rows = training_rows(df, fit_end, exclude)
     model = HistGradientBoostingRegressor(
         **PARAMS, categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
     model.fit(rows[features], rows.y)
@@ -77,12 +117,12 @@ def predict(model, df, fit_end, closed_store_rule=True):
     return horizon
 
 
-def gbm(seed=0, closed_store_rule=True, features=None):
+def gbm(seed=0, closed_store_rule=True, features=None, exclude=None):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
     `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`)."""
     def run(df, fit_end):
         cols = features(df) if callable(features) else features
-        return predict(fit(df, fit_end, seed=seed, features=cols), df, fit_end, closed_store_rule)
+        return predict(fit(df, fit_end, seed=seed, features=cols, exclude=exclude), df, fit_end, closed_store_rule)
     return run
 
 
@@ -134,7 +174,7 @@ def backtest(raw, fit_ends, build_df, models):
 HORIZON_GROUPS = [(1, 4), (5, 8), (9, 12), (13, 16)]
 
 
-def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True):
+def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True, exclude=None):
     """Un gradient boosting par groupe de jours de l'horizon, sous la forme attendue par `backtest`.
 
     `build_df_lag(raw, fit_end, min_lag)` construit les variables avec le retard minimum demandé
@@ -151,7 +191,7 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
         parts = []
         for a, b in groups:
             dfg = build_df_lag(raw, fit_end, b)
-            h = predict(fit(dfg, fit_end, seed=seed), dfg, fit_end, closed_store_rule)
+            h = predict(fit(dfg, fit_end, seed=seed, exclude=exclude), dfg, fit_end, closed_store_rule)
             day = (h.date - fit_end).dt.days
             parts.append(h.loc[(day >= a) & (day <= b), keys + ['pred_log']].assign(horizon_group=f'{a}-{b}'))
             del dfg

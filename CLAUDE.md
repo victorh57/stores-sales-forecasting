@@ -8,8 +8,8 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 - **Aucune solution ni aucun indice en ligne** : ne jamais chercher sur Internet de notebooks, discussions, solutions
   ou astuces liés à cette compétition. Tout doit venir de l'analyse des données. La documentation des bibliothèques
   (pandas, scikit-learn…) reste autorisée.
-- **Git** : ne pas commiter avant que l'utilisateur ait pu relire (il lance souvent `/code-review` sur le diff en cours),
-  sauf s'il demande explicitement « commit ». Ne pousser (`git push`) que sur demande explicite. Travail direct sur `main`.
+- **Git** : depuis le 02/12/2026, commiter et pousser (`git push`) sans demander d'autorisation à la fin de chaque
+  étape, après avoir lancé les tests (aucun commit si un test échoue). Travail direct sur `main`.
 - **Kaggle** : ne soumettre que sur demande explicite (limite de 5 soumissions par jour). Les fichiers vont dans
   `submissions/` (exclu de git).
 - Répondre et documenter **en français** (notebooks, docstrings, messages de commit).
@@ -22,7 +22,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
 - **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
   de scikit-learn.
-- Tests : `.venv\Scripts\python -m pytest` (26 tests, ~2 s). Les lancer avant tout commit.
+- Tests : `.venv\Scripts\python -m pytest` (34 tests, ~2 s). Les lancer avant tout commit.
 - Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min pour
   les modèles par horizon. Les lancer en arrière-plan. Exécuter un notebook :
   `.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace notebooks/XX.ipynb`.
@@ -40,7 +40,9 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `unforeseen_closures` (jours de fermeture imprévisible, exclus du score).
 - `model.py` : `fit`/`predict`, règles post-prévision (`apply_dead_rule` : 0 pour les séries sans vente sur 28 jours
   et pour les magasins fermés le dernier jour connu), `baseline`, `gbm`, `gbm_by_horizon` (un modèle par groupe de
-  jours, `HORIZON_GROUPS`), `backtest(raw, fit_ends, build_df, models)`.
+  jours, `HORIZON_GROUPS`), `backtest(raw, fit_ends, build_df, models)`. Option `exclude` (de `training_rows`, `fit`,
+  `gbm`, `gbm_by_horizon`) : lignes retirées de l'entraînement ; **`exclude=anomalous_rows`** retire les jours de
+  fermeture de magasin (`store_closure_days`), retenu depuis le notebook 07 : à passer dans toutes les expériences.
 - Cible : `y = log1p(sales)` ; prévisions en log puis `expm1`.
 
 ## Validation et décision
@@ -59,16 +61,25 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 |---|---|---|---|
 | Référence : moyenne 14 j + jour de semaine | 04 | 0,437 | |
 | v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
-| **v2 : modèles par horizon (4 groupes)** | 06 | **0,3863** | **0,4227** |
+| **v2 : modèles par horizon (4 groupes)** | 06 | 0,3863 | **0,4227** |
+| **v2 + entraînement sans les jours de fermeture** | 07 | **0,3853** | |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
 dominent le score quand elles arrivent ; SCHOOL AND OFFICE SUPPLIES (rentrée scolaire) reste la famille la plus mal
-prévue.
+prévue. Le biais de niveau est faible (−0,017 en log, ventes prévues à ~96 %) : le corriger ne ferait gagner que 0,0007.
+Retirer la période du séisme (avril-mai 2016) dégrade le score (notebook 07). GROCERY II est très sous-estimée (−0,22).
 
 ## Prochaines étapes
 
-1. **Affiner le début de l'horizon** : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]` dans
-   `gbm_by_horizon`, évaluer sur les 5 fenêtres et regarder l'erreur **jour par jour** (le gain moyen attendu est
-   petit, 0,001–0,003, car seuls les jours 1 à 3 changent).
-2. Retester les agrégats (`add_extra_features`, avec le même `min_lag`) avec les modèles par horizon.
+Plan issu de la revue du 02/12/2026 (étapes 0 et 1 faites : biais, nettoyage). Tri rapide avec `gbm()` (retard 16),
+confirmation des variantes retenues avec `gbm_by_horizon`, toujours avec `exclude=anomalous_rows`.
+
+1. **Réglage des hyperparamètres** (`PARAMS`, jamais réglés) : `learning_rate` 0,03 avec 1 200 itérations,
+   `min_samples_leaf` 50 / 200 / 400, `max_leaf_nodes` 63 / 255, `max_features` 0,5 / 0,8.
+2. **Ensembles** : moyenne de 3 graines (avec `max_features` < 1), mélange de variantes.
+3. **Cible relative** au niveau récent (`y − mean_14`), puis mélange avec la cible actuelle.
+4. Période d'entraînement (`TRAIN_START` 2016-01-01 / 2016-08-15) et pondération des données récentes (`sample_weight`).
+5. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]`.
+6. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
+7. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission v3 (sur demande).
