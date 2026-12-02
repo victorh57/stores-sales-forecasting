@@ -54,7 +54,9 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   **≥ 0,005** ; pour une règle rare, aucune fenêtre dégradée et un gain là où elle s'applique. Bruit : ±0,001 d'une
   graine à l'autre, ±0,015 d'une fenêtre à l'autre. Un gain systématique sur 5/5 fenêtres peut justifier une exception
   (à expliquer).
-- La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036).
+- La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036 pour
+  v1 et v2, + 0,008 seulement pour la v3 : la v3 gagne 0,030 sur Kaggle contre 0,001 en validation, écart inexpliqué,
+  cf. notebook 09).
 
 ## Résultats (02/12/2026)
 
@@ -62,8 +64,8 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 |---|---|---|---|
 | Référence : moyenne 14 j + jour de semaine | 04 | 0,437 | |
 | v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
-| **v2 : modèles par horizon (4 groupes)** | 06 | 0,3863 | **0,4227** |
-| **v2 + entraînement sans les jours de fermeture** | 07 | **0,3853** | |
+| v2 : modèles par horizon (4 groupes) | 06 | 0,3863 | 0,4227 |
+| **v3 : v2 + entraînement sans les jours de fermeture** | 07, 09 | **0,3853** | **0,3928** |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -74,9 +76,12 @@ Les hyperparamètres sont sur un plateau : 8 variantes de `PARAMS`, toutes à ±
 
 ## Prochaines étapes
 
-Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages). Tri rapide avec `gbm()` (retard 16),
+Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages, soumission v3). Tri rapide avec `gbm()` (retard 16),
 confirmation des variantes retenues avec `gbm_by_horizon`, toujours avec `exclude=anomalous_rows`.
 
+0. **Comprendre l'écart de la v3** (gain Kaggle 30 fois celui de la validation) : comparer, fenêtre par fenêtre,
+   le niveau des prévisions (ventes totales, biais) avec et sans `exclude=anomalous_rows`, pour savoir si la
+   validation reste fiable avant de continuer.
 1. **Ensembles** : moyenne de 3 graines avec `params={'max_features': 0.5}` (ne coûte que +0,0004 seul,
    notebook 08), mélange de variantes.
 2. **Cible relative** au niveau récent (`y − mean_14`), puis mélange avec la cible actuelle.
