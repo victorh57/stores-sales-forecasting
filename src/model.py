@@ -25,8 +25,10 @@ def dead_series(df, fit_end, window=DEAD_WINDOW):
     return recent.groupby(['store_nbr', 'family']).y.apply(lambda s: s.fillna(0).sum() == 0)
 
 
-def fit(df, fit_end, seed=0):
-    features = feature_columns(df)
+def fit(df, fit_end, seed=0, features=None):
+    """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
+    Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`."""
+    features = feature_columns(df) if features is None else list(features)
     rows = training_rows(df, fit_end)
     model = HistGradientBoostingRegressor(
         **PARAMS, categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
@@ -70,14 +72,18 @@ def predict(model, df, fit_end, closed_store_rule=True):
     """Prévision en log1p des 16 jours suivant `fit_end`, règles des zéros appliquées.
     Renvoie les lignes de l'horizon avec une colonne `pred_log`."""
     horizon = horizon_rows(df, fit_end)
-    pred = np.clip(model.predict(horizon[feature_columns(df)]), 0, None)
+    pred = np.clip(model.predict(horizon[list(model.feature_names_in_)]), 0, None)
     horizon['pred_log'] = apply_dead_rule(df, horizon, pred, fit_end, closed_store_rule)
     return horizon
 
 
-def gbm(seed=0, closed_store_rule=True):
-    """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu."""
-    return lambda df, fit_end: predict(fit(df, fit_end, seed=seed), df, fit_end, closed_store_rule)
+def gbm(seed=0, closed_store_rule=True, features=None):
+    """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
+    `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`)."""
+    def run(df, fit_end):
+        cols = features(df) if callable(features) else features
+        return predict(fit(df, fit_end, seed=seed, features=cols), df, fit_end, closed_store_rule)
+    return run
 
 
 def baseline(df, fit_end):
@@ -119,3 +125,40 @@ def backtest(raw, fit_ends, build_df, models):
             rows.append({'model': name, 'window': window, **window_scores(h, closure)})
             preds.append(h.assign(model=name, window=window, unforeseen_closure=closure))
     return pd.DataFrame(rows), pd.concat(preds, ignore_index=True)
+
+
+# --- Modèles par horizon ------------------------------------------------------------------------
+
+# Groupes de jours de l'horizon : chaque groupe a son modèle, dont les variables ont un retard
+# minimum égal au dernier jour du groupe (les jours 1-4 utilisent les ventes jusqu'à J−4, etc.).
+HORIZON_GROUPS = [(1, 4), (5, 8), (9, 12), (13, 16)]
+
+
+def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True):
+    """Un gradient boosting par groupe de jours de l'horizon, sous la forme attendue par `backtest`.
+
+    `build_df_lag(raw, fit_end, min_lag)` construit les variables avec le retard minimum demandé
+    (ventes supposées connues jusqu'à `fit_end`). Pour le groupe (a, b), le modèle est entraîné sur
+    les variables de retard minimum b, puis ne prévoit que les jours fit_end + a … fit_end + b :
+    aucune variable ne lit de vente postérieure à `fit_end`. Tous les groupes sont construits par
+    `build_df_lag` ; le df reçu de `backtest` ne sert qu'à définir les lignes de l'horizon."""
+    keys = ['date', 'store_nbr', 'family']
+    covered = sorted(d for a, b in groups for d in range(a, b + 1))
+    if covered != list(range(1, HORIZON + 1)):
+        raise ValueError(f'les groupes doivent couvrir chaque jour de 1 à {HORIZON} une seule fois : {groups}')
+
+    def run(df, fit_end):
+        parts = []
+        for a, b in groups:
+            dfg = build_df_lag(raw, fit_end, b)
+            h = predict(fit(dfg, fit_end, seed=seed), dfg, fit_end, closed_store_rule)
+            day = (h.date - fit_end).dt.days
+            parts.append(h.loc[(day >= a) & (day <= b), keys + ['pred_log']].assign(horizon_group=f'{a}-{b}'))
+            del dfg
+        horizon = horizon_rows(df, fit_end)
+        out = horizon.merge(pd.concat(parts), on=keys, how='left', validate='one_to_one')
+        if out.pred_log.isna().any():
+            raise RuntimeError('prévision manquante pour certaines lignes de l\'horizon')
+        out.index = horizon.index
+        return out
+    return run

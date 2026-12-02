@@ -15,6 +15,7 @@ Métrique d'évaluation : RMSLE.
 │   └── processed/    # Données nettoyées / transformées (non versionnées)
 ├── notebooks/        # Notebooks d'exploration et d'analyse
 ├── src/              # Code Python réutilisable (préparation, features, modèles)
+├── experiments/      # Scripts d'expériences longues (résultats dans reports/results/)
 ├── models/           # Modèles entraînés (non versionnés)
 ├── reports/figures/  # Graphiques et résultats
 └── requirements.txt
@@ -47,6 +48,8 @@ unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 | Validation et modèles de référence | `notebooks/02_baselines.ipynb` | RMSLE validation : moyenne 0,524 → gradient boosting **0,404** |
 | Première soumission Kaggle | `notebooks/03_submission.ipynb` | RMSLE Kaggle (public) : **0,431** |
 | Validation sur 5 fenêtres de 16 jours | `notebooks/04_backtest.ipynb` | RMSLE moyenne (5 fenêtres) : référence 0,437 → gradient boosting **0,390** |
+| Étude des variables | `notebooks/05_variables.ipynb` | aucune variable nuisible ; promotions, identifiants, calendrier indispensables ; nouveaux groupes sans effet |
+| Modèles par horizon (4 groupes de jours) | `notebooks/06_horizon.ipynb` | RMSLE moyenne (5 fenêtres) : 0,390 → **0,386**, 5 fenêtres sur 5 améliorées |
 
 Validation : 5 fenêtres de 16 jours (4 quinzaines consécutives de juin à août 2017, et 16 → 31/08/2016),
 entraînement sur les données antérieures à chaque fenêtre. Les jours de fermeture imprévisible (magasin qui

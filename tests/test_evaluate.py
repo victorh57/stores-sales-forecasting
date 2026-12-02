@@ -140,3 +140,44 @@ def test_pas_de_regle_un_premier_janvier():
     for s in (1, 2):
         set_y(df, s, [jan1])
     assert closed_stores(df, jan1) == set()
+
+
+# --- absence de fuite : variables à retard minimum variable ------------------------------------
+
+def test_les_variables_ne_lisent_pas_les_ventes_posterieures_au_retard_minimum():
+    """Pour un retard minimum m, les variables des jours ≤ cutoff + m ne changent pas si l'on modifie
+    les ventes après le cutoff : c'est ce qui permet au modèle du groupe de jours (…, m) de prévoir
+    ces jours sans connaître leurs ventes."""
+    from src.data import build_panel
+    from src.features import build_features, feature_columns
+    dates = pd.date_range('2016-10-01', '2017-03-31')
+    rng = np.random.default_rng(0)
+    rows = [dict(id=i, date=d, store_nbr=s, family=f, sales=float(rng.integers(0, 200)), onpromotion=int(rng.integers(0, 5)))
+            for i, (d, s, f) in enumerate((d, s, f) for d in dates for s in (1, 2) for f in ('A', 'B'))]
+    data = pd.DataFrame(rows)
+    stores = pd.DataFrame(dict(store_nbr=[1, 2], city=['X', 'Y'], state=['P', 'Q'], type=['A', 'B'], cluster=[1, 2]))
+    holidays = pd.DataFrame(dict(date=pd.to_datetime(['2017-01-01']), type=['Holiday'], locale=['National'],
+                                 locale_name=['Ecuador'], description=['Nuevo año'], transferred=[False]))
+    cutoff = pd.Timestamp('2017-02-15')
+    for m in (4, 16):
+        def feats(sales_after_cutoff):
+            d = data.copy()
+            d.loc[d.date > cutoff, 'sales'] = sales_after_cutoff
+            train, test = d[d.date <= '2017-03-15'], d[d.date > '2017-03-15'].drop(columns='sales')
+            df = build_features(build_panel(train, test, start=dates[0], fix_promo=False), stores, holidays, min_lag=m)
+            keep = df.date <= cutoff + pd.Timedelta(days=m)
+            return df.loc[keep, feature_columns(df)].reset_index(drop=True)
+        pd.testing.assert_frame_equal(feats(0.0), feats(9999.0))
+
+
+def test_un_retard_minimum_inferieur_a_1_est_refuse():
+    import pytest
+    from src.features import lag_set
+    with pytest.raises(ValueError):
+        lag_set(0)
+
+
+def test_sans_retards_retire_toutes_les_colonnes_lag_quel_que_soit_le_retard_minimum():
+    from src.features import features_without
+    df = pd.DataFrame(columns=['date', 'y', 'lag_4', 'lag_5', 'lag_364', 'mean_7', 'promo'])
+    assert features_without(df, 'retards') == ['mean_7', 'promo']
