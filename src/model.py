@@ -86,7 +86,7 @@ def _offset(rows, offset):
 
 
 def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=None, train_days=None,
-        half_life=None):
+        half_life=None, target='log'):
     """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
     Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`.
     `exclude` : lignes d'entraînement à retirer (cf. `training_rows`).
@@ -95,7 +95,13 @@ def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=No
     `y − offset` (offset manquant → 0), et `predict` rajoute l'offset (retenu dans `model.offset_`).
     `train_days` : n'entraîner que sur les `train_days` derniers jours avant `fit_end` (en plus de `TRAIN_START`).
     `half_life` : pondération des lignes selon leur ancienneté, poids 0,5 ** (âge en jours / half_life)
-    (1 pour le jour `fit_end`)."""
+    (1 pour le jour `fit_end`).
+    `target` : 'log' (défaut, perte quadratique sur y = log1p(ventes)) ou 'poisson' (perte de Poisson sur les ventes
+    brutes, prévision ramenée en log1p par `predict` ; incompatible avec `offset`)."""
+    if target not in ('log', 'poisson'):
+        raise ValueError(f"target doit valoir 'log' ou 'poisson' : {target}")
+    if target == 'poisson' and offset is not None:
+        raise ValueError("la cible relative (offset) n'est pas compatible avec target='poisson'")
     features = feature_columns(df) if features is None else list(features)
     rows = training_rows(df, fit_end, exclude)
     if train_days is not None:
@@ -103,11 +109,13 @@ def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=No
     weight = None
     if half_life is not None:
         weight = 0.5 ** ((fit_end - rows.date).dt.days.to_numpy() / half_life)
+    loss = {'loss': 'poisson'} if target == 'poisson' else {}
     model = HistGradientBoostingRegressor(
-        **{**PARAMS, **(params or {})},
+        **{**PARAMS, **loss, **(params or {})},
         categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
-    model.fit(rows[features], rows.y - _offset(rows, offset), sample_weight=weight)
-    model.offset_ = offset
+    y = np.expm1(rows.y) if target == 'poisson' else rows.y - _offset(rows, offset)
+    model.fit(rows[features], y, sample_weight=weight)
+    model.offset_, model.target_ = offset, target
     return model
 
 
@@ -148,6 +156,8 @@ def predict(model, df, fit_end, closed_store_rule=True):
     Renvoie les lignes de l'horizon avec une colonne `pred_log`."""
     horizon = horizon_rows(df, fit_end)
     raw_pred = model.predict(horizon[list(model.feature_names_in_)])
+    if getattr(model, 'target_', 'log') == 'poisson':
+        raw_pred = np.log1p(np.clip(raw_pred, 0, None))
     pred = np.clip(raw_pred + _offset(horizon, getattr(model, 'offset_', None)), 0, None)
     horizon['pred_log'] = apply_dead_rule(df, horizon, pred, fit_end, closed_store_rule)
     return horizon
@@ -156,7 +166,7 @@ def predict(model, df, fit_end, closed_store_rule=True):
 def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None, offset=None, **fit_kw):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
     `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`).
-    `fit_kw` : autres options de `fit` (`train_days`, `half_life`)."""
+    `fit_kw` : autres options de `fit` (`train_days`, `half_life`, `target`)."""
     def run(df, fit_end):
         cols = features(df) if callable(features) else features
         model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset, **fit_kw)
@@ -228,7 +238,7 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
     aucune variable ne lit de vente postérieure à `fit_end`. Tous les groupes sont construits par
     `build_df_lag` ; le df reçu de `backtest` ne sert qu'à définir les lignes de l'horizon.
     `features` : fonction df → liste de variables (les noms des retards changent d'un groupe à l'autre).
-    `fit_kw` : autres options de `fit` (`train_days`, `half_life`)."""
+    `fit_kw` : autres options de `fit` (`train_days`, `half_life`, `target`)."""
     keys = ['date', 'store_nbr', 'family']
     covered = sorted(d for a, b in groups for d in range(a, b + 1))
     if covered != list(range(1, HORIZON + 1)):

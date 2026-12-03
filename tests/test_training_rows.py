@@ -143,3 +143,17 @@ def test_train_days_et_half_life():
     assert np.isclose(pred(train_days=10), 3.0, atol=1e-3)
     flat, weighted = pred(), pred(half_life=3)
     assert flat < 2.0 < weighted < 3.0
+
+
+def test_cible_poisson():
+    """Avec target='poisson', le modèle apprend les ventes brutes (perte de Poisson) et predict renvoie log1p
+    de la prévision : une série constante à 100 ventes est prévue à log1p(100). Avec offset : refus."""
+    import pytest
+    from src.model import fit, predict
+    df = make_df().assign(x=0.0)
+    model = fit(df, FIT_END, features=['x'], params={'max_iter': 50, 'min_samples_leaf': 1}, target='poisson')
+    assert model.loss == 'poisson'
+    h = predict(model, df, FIT_END, closed_store_rule=False)
+    assert np.allclose(h.pred_log, np.log1p(100.0), atol=1e-3)
+    with pytest.raises(ValueError):
+        fit(df, FIT_END, features=['x'], target='poisson', offset='x')

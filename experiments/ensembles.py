@@ -7,12 +7,15 @@ avec `blend_scores`.
 Membres :
 - « réf gK » : modèle actuel, graine K (la graine ne change que l'échantillon qui fixe les seuils des variables) ;
 - « mf 0,5 gK » : `max_features=0.5` (chaque nœud ne voit que la moitié des variables), graine K ;
-- « relatif mean_14 » / « relatif dow_mean_8w » : cible relative `y − offset` (cf. `fit(offset=...)`).
+- « relatif mean_14 » / « relatif dow_mean_8w » : cible relative `y − offset` (cf. `fit(offset=...)`) ;
+- « poisson » : perte de Poisson sur les ventes brutes (`fit(target='poisson')`, notebook 16) ;
+- « sans id » : modèle sans `store_nbr` ni `family` (apprend par les variables de ventes et la description du magasin).
 
 Lancer depuis la racine du projet :
     .venv\\Scripts\\python experiments\\ensembles.py                   # retard 16 (≈ 35 min)
     .venv\\Scripts\\python experiments\\ensembles.py --horizon --members "réf g0" "..."
     .venv\\Scripts\\python experiments\\ensembles.py --horizon --half-life 180 --members ...   # pondération récente
+    .venv\\Scripts\\python experiments\\ensembles.py --members poisson "sans id" --tag diversite   # fichiers à part
 Résultats : reports/results/ensembles_scores[_horizon].csv et data/processed/ensembles_preds[_horizon].pkl.
 """
 import argparse
@@ -25,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.data import load_raw, build_panel                      # noqa: E402
-from src.features import build_features                         # noqa: E402
+from src.features import build_features, features_without       # noqa: E402
 from src.evaluate import BACKTEST_FIT_ENDS, window_scores       # noqa: E402
 from src.model import backtest, gbm, gbm_by_horizon, anomalous_rows  # noqa: E402
 
@@ -42,7 +45,10 @@ MEMBERS = {
     'mf 0,5 g2': dict(seed=2, params=MF),
     'relatif mean_14': dict(seed=0, offset='mean_14'),
     'relatif dow_mean_8w': dict(seed=0, offset='dow_mean_8w'),
+    'poisson': dict(seed=0, target='poisson'),
+    'sans id': dict(seed=0, features=lambda df: features_without(df, 'identifiants')),
 }
+V4 = ['réf g0', 'mf 0,5 g0', 'relatif mean_14', 'relatif dow_mean_8w']   # membres du mélange v4
 
 
 def build_df_lag(raw, fit_end, min_lag=16):
@@ -76,6 +82,7 @@ def main():
     parser.add_argument('--horizon', action='store_true', help='modèles par horizon (gbm_by_horizon)')
     parser.add_argument('--members', nargs='+', default=list(MEMBERS), choices=list(MEMBERS))
     parser.add_argument('--half-life', type=float, default=None, help='pondération des lignes récentes (jours)')
+    parser.add_argument('--tag', default='', help='suffixe des fichiers de sortie (pour ne pas écraser les autres)')
     args = parser.parse_args()
     raw = load_raw()
     extra = {} if args.half_life is None else {'half_life': args.half_life}
@@ -85,7 +92,8 @@ def main():
     else:
         models = {n: gbm(exclude=anomalous_rows, **MEMBERS[n], **extra) for n in args.members}
     scores, preds = backtest(raw, BACKTEST_FIT_ENDS, build_df, models)
-    suffix = (f'_hl{args.half_life:g}' if args.half_life else '') + ('_horizon' if args.horizon else '')
+    suffix = ((f'_{args.tag}' if args.tag else '') + (f'_hl{args.half_life:g}' if args.half_life else '')
+              + ('_horizon' if args.horizon else ''))
     PROCESSED.mkdir(parents=True, exist_ok=True)
     preds[['date', 'store_nbr', 'family', 'y', 'pred_log', 'model', 'window', 'unforeseen_closure']].to_pickle(
         PROCESSED / f'ensembles_preds{suffix}.pkl')

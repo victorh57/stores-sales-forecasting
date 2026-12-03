@@ -22,7 +22,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
 - **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
   de scikit-learn.
-- Tests : `.venv\Scripts\python -m pytest` (38 tests, ~3 s). Les lancer avant tout commit.
+- Tests : `.venv\Scripts\python -m pytest` (39 tests, ~3 s). Les lancer avant tout commit.
 - Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min par
   modèle par horizon (≈ 1 h 40 pour les 4 membres du mélange v4) ; fichier de soumission v4 ≈ 20 min. Les lancer en
   arrière-plan ; `backtest` affiche une ligne par (fenêtre, modèle) terminé. **La mise en veille du PC suspend les
@@ -49,7 +49,9 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   fermeture de magasin (`store_closure_days`), retenu depuis le notebook 07 : à passer dans toutes les expériences.
   Option `offset` (de `fit`, `gbm`, `gbm_by_horizon`) : cible relative `y − offset` (ex. `'mean_14'`) ; option
   `features` de `gbm_by_horizon` : fonction df → variables ; options `train_days` / `half_life` de `fit` (transmises
-  par `gbm`, `gbm_by_horizon`) : historique raccourci / pondération des lignes récentes (non retenues, notebooks 13-14).
+  par `gbm`, `gbm_by_horizon`) : historique raccourci / pondération des lignes récentes (non retenues, notebooks 13-14) ;
+  option `target='poisson'` de `fit` (idem) : perte de Poisson sur les ventes brutes, prévision ramenée en log1p
+  (non retenue, notebook 16).
   `mask_closure_sales(panel, known_until)` : ventes des jours de fermeture → NaN avant `build_features` (non retenu,
   notebook 10).
 - Cible : `y = log1p(sales)` ; prévisions en log puis `expm1`.
@@ -57,8 +59,9 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 ## Expériences (`experiments/`) et modèle de référence
 
 - Un script par étude, lancé depuis la racine : `ablation.py`, `extra_features.py` (05), `cleaning.py` (07),
-  `tuning.py` (08), `closures.py` (10), `ensembles.py` (11, 13), `training_period.py` (13), `school.py` (15). Option `--horizon` pour les
-  modèles par horizon. Scores dans `reports/results/*.csv` (versionnés), prévisions dans `data/processed/*.pkl`
+  `tuning.py` (08), `closures.py` (10), `ensembles.py` (11, 13), `training_period.py` (13), `school.py` (15). Option `--horizon` pour
+  les modèles par horizon ; `ensembles.py --tag X` écrit dans des fichiers à part (`ensembles_preds_X.pkl`, ex.
+  `diversite` : membres « poisson » et « sans id », notebook 16). Scores dans `reports/results/*.csv` (versionnés), prévisions dans `data/processed/*.pkl`
   (non versionnées : `ensembles_preds[_horizon].pkl` contient les membres de la v4 sur les 5 fenêtres).
 - **Modèle de référence = v4** : 4 membres par horizon (`ensembles.MEMBERS` « réf g0 », « mf 0,5 g0 », « relatif
   mean_14 », « relatif dow_mean_8w », `exclude=anomalous_rows`), moyenne des log1p ; mélanges recalculés sans
@@ -131,21 +134,23 @@ rentrées d'historique. Enjeu sur le test : 1,7 % des lignes, 0,005 à 0,02 de R
 seulement par une soumission de diagnostic). Le 16/08/2017 a des promotions hors de tout l'historique 2017
 (SCHOOL 13,6 contre 3,0 au plus ; PRODUCE 223 contre 112) : risque noté, sans action.
 
+Diversité (notebook 16, retard 16) : le membre « poisson » est le plus différent (erreurs corrélées à 0,93-0,96)
+mais biaisé (+0,07 en log : log1p de la moyenne > moyenne des log1p) ; mélange v4 + poisson −0,0009 (2 fenêtres
+améliorées, 3 neutres), même débiaisé : non retenu. « sans id » dégrade la fenêtre 2016 (+0,078 seul, +0,007 en
+mélange) : non retenu. GROCERY II : saut de niveau début mai 2017 (≈ 2,5 → 2,9 en log), rattrapé lentement par le
+modèle (biais de juin-juillet), absorbé à la dernière fenêtre (+0,05) : pas d'action.
+
 ## En cours (03/12/2026)
 
-- Étape 1 faite (notebook 15 : rien de retenu, v4 inchangée). Prochaine étape : étape 2, un membre différent pour
-  le mélange (perte Poisson, modèle sans identifiants).
+- Plan du 03/12/2026 terminé (notebooks 15 et 16) : aucune variante ne passe la validation, **la v4 reste la
+  référence**, pas de v6. Fichier de soumission de diagnostic préparé (`experiments/submission_rentree.py`), non
+  soumis : à soumettre seulement sur demande.
 
 ## Prochaines étapes
 
-Plan issu de la revue du 03/12/2026. Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues avec
-`gbm_by_horizon`, toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange v4
-(`ensembles.blend_scores`).
+Plan du 03/12/2026 : rentrée scolaire (15), membre Poisson / sans identifiants (16), GROCERY II (16) — tous faits,
+rien de retenu. Pistes restantes :
 
-1. ~~Rentrée scolaire~~ : faite (notebook 15), aucune correction retenue. Option : soumission de diagnostic
-   (v4 + recalage de la Sierra en fin août) pour mesurer l'enjeu sur Kaggle, sur demande.
-2. **Un membre différent pour le mélange** : tri au retard 16 en mélangeant chaque candidat aux membres de
-   `ensembles_preds.pkl`. Candidats : perte Poisson sur les ventes brutes (option `target` à ajouter à `fit`),
-   modèle sans identifiants. Retenu si le mélange s'améliore sur 4 fenêtres sur 5.
-3. **GROCERY II** : diagnostic court du biais négatif ; n'agir que si la cause est nette.
-4. Soumission v6 (sur demande) : contrôle magasin par magasin + contrôle spécifique de SCHOOL sur le test.
+1. Soumission de diagnostic (sur demande) : v4 + recalage à la hausse de SCHOOL AND OFFICE SUPPLIES dans la Sierra en
+   fin août (analogue additif du notebook 15). Seule façon de mesurer l'enjeu de la rentrée (0,005 à 0,02).
+2. Nouvelle revue de l'erreur si l'on veut continuer : les gains restants en validation sont tous ≤ 0,001.
