@@ -28,6 +28,22 @@ def store_closure_days(df, fit_end):
     return out[out].index.to_frame(index=False)[['store_nbr', 'date']]
 
 
+def mask_closure_sales(panel, known_until):
+    """Copie du panel où les ventes des jours de fermeture de magasin (`store_closure_days`, jours
+    ≤ `known_until`) deviennent NaN, au lieu de 0.
+
+    À appliquer avant `build_features` : les retards et moyennes glissantes ne lisent plus ces faux zéros
+    (ex. `lag_364` du magasin 18 sur le test, fermé du 15/08 au 02/12/2016), et les lignes fermées
+    disparaissent de l'entraînement (cible NaN), comme avec `exclude=anomalous_rows`.
+    Les jours postérieurs à `known_until` (fenêtre de validation) ne sont pas touchés."""
+    known_until = pd.Timestamp(known_until)
+    days = store_closure_days(panel.assign(y=np.log1p(panel.sales)), known_until)
+    out = panel.copy()
+    keys = pd.MultiIndex.from_frame(out[['store_nbr', 'date']])
+    out.loc[keys.isin(pd.MultiIndex.from_frame(days)), 'sales'] = np.nan
+    return out
+
+
 def anomalous_rows(df, fit_end, closures=True, after_reopen=0, periods=()):
     """Masque des lignes de `df` à retirer de l'entraînement (aligné sur l'index de `df`) :
 
@@ -64,17 +80,25 @@ def dead_series(df, fit_end, window=DEAD_WINDOW):
     return recent.groupby(['store_nbr', 'family']).y.apply(lambda s: s.fillna(0).sum() == 0)
 
 
-def fit(df, fit_end, seed=0, features=None, exclude=None, params=None):
+def _offset(rows, offset):
+    """Valeur de référence soustraite à la cible (0 si `offset` vaut None ou si la colonne est vide)."""
+    return 0.0 if offset is None else rows[offset].fillna(0).to_numpy()
+
+
+def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=None):
     """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
     Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`.
     `exclude` : lignes d'entraînement à retirer (cf. `training_rows`).
-    `params` : hyperparamètres qui remplacent ceux de `PARAMS` (ex. `{'learning_rate': 0.03}`)."""
+    `params` : hyperparamètres qui remplacent ceux de `PARAMS` (ex. `{'learning_rate': 0.03}`).
+    `offset` : nom d'une colonne (ex. 'mean_14') ; le modèle apprend alors la cible relative
+    `y − offset` (offset manquant → 0), et `predict` rajoute l'offset (retenu dans `model.offset_`)."""
     features = feature_columns(df) if features is None else list(features)
     rows = training_rows(df, fit_end, exclude)
     model = HistGradientBoostingRegressor(
         **{**PARAMS, **(params or {})},
         categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
-    model.fit(rows[features], rows.y)
+    model.fit(rows[features], rows.y - _offset(rows, offset))
+    model.offset_ = offset
     return model
 
 
@@ -114,17 +138,18 @@ def predict(model, df, fit_end, closed_store_rule=True):
     """Prévision en log1p des 16 jours suivant `fit_end`, règles des zéros appliquées.
     Renvoie les lignes de l'horizon avec une colonne `pred_log`."""
     horizon = horizon_rows(df, fit_end)
-    pred = np.clip(model.predict(horizon[list(model.feature_names_in_)]), 0, None)
+    raw_pred = model.predict(horizon[list(model.feature_names_in_)])
+    pred = np.clip(raw_pred + _offset(horizon, getattr(model, 'offset_', None)), 0, None)
     horizon['pred_log'] = apply_dead_rule(df, horizon, pred, fit_end, closed_store_rule)
     return horizon
 
 
-def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None):
+def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None, offset=None):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
     `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`)."""
     def run(df, fit_end):
         cols = features(df) if callable(features) else features
-        model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params)
+        model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset)
         return predict(model, df, fit_end, closed_store_rule)
     return run
 
@@ -178,14 +203,15 @@ HORIZON_GROUPS = [(1, 4), (5, 8), (9, 12), (13, 16)]
 
 
 def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True, exclude=None,
-                   params=None):
+                   params=None, features=None, offset=None):
     """Un gradient boosting par groupe de jours de l'horizon, sous la forme attendue par `backtest`.
 
     `build_df_lag(raw, fit_end, min_lag)` construit les variables avec le retard minimum demandé
     (ventes supposées connues jusqu'à `fit_end`). Pour le groupe (a, b), le modèle est entraîné sur
     les variables de retard minimum b, puis ne prévoit que les jours fit_end + a … fit_end + b :
     aucune variable ne lit de vente postérieure à `fit_end`. Tous les groupes sont construits par
-    `build_df_lag` ; le df reçu de `backtest` ne sert qu'à définir les lignes de l'horizon."""
+    `build_df_lag` ; le df reçu de `backtest` ne sert qu'à définir les lignes de l'horizon.
+    `features` : fonction df → liste de variables (les noms des retards changent d'un groupe à l'autre)."""
     keys = ['date', 'store_nbr', 'family']
     covered = sorted(d for a, b in groups for d in range(a, b + 1))
     if covered != list(range(1, HORIZON + 1)):
@@ -195,7 +221,9 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
         parts = []
         for a, b in groups:
             dfg = build_df_lag(raw, fit_end, b)
-            h = predict(fit(dfg, fit_end, seed=seed, exclude=exclude, params=params), dfg, fit_end, closed_store_rule)
+            cols = features(dfg) if features is not None else None
+            model = fit(dfg, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset)
+            h = predict(model, dfg, fit_end, closed_store_rule)
             day = (h.date - fit_end).dt.days
             parts.append(h.loc[(day >= a) & (day <= b), keys + ['pred_log']].assign(horizon_group=f'{a}-{b}'))
             del dfg

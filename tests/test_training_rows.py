@@ -99,3 +99,32 @@ def test_params_remplace_les_hyperparametres_sans_modifier_PARAMS():
     assert (model.max_iter, model.learning_rate) == (5, 0.2)
     assert model.max_leaf_nodes == PARAMS['max_leaf_nodes']
     assert PARAMS == before
+
+
+def test_masque_des_ventes_des_jours_de_fermeture():
+    from src.model import mask_closure_sales
+    df = make_df()
+    close(df, 1, '2017-01-10', '2017-01-12')
+    close(df, 2, '2017-02-05', '2017-02-06')          # après known_until : jour de validation, non masqué
+    panel = df.assign(sales=np.expm1(df.y)).drop(columns='y')
+    out = mask_closure_sales(panel, FIT_END)
+    masked = out.sales.isna() & ~out.closed
+    assert sorted(out.loc[masked].date.dt.strftime('%m-%d').unique()) == ['01-10', '01-11', '01-12']
+    assert (out.loc[masked].store_nbr == 1).all() and masked.sum() == 3 * 2
+    assert (out.loc[out.store_nbr == 2, 'sales'].fillna(-1) == panel.loc[panel.store_nbr == 2, 'sales'].fillna(-1)).all()
+    assert panel.sales.loc[masked].eq(0).all()        # le panel d'origine n'est pas modifié
+
+
+def test_cible_relative_offset():
+    """Avec offset, le modèle apprend y − offset et predict rajoute l'offset : une cible égale à l'offset
+    est prévue exactement, quel que soit son niveau."""
+    from src.model import fit, predict
+    df = make_df()
+    rng = np.random.default_rng(0)
+    level = {(s, f): rng.uniform(1, 6) for s in (1, 2) for f in (0, 1)}
+    df['lvl'] = [level[(s, f)] for s, f in zip(df.store_nbr, df.family)]
+    df['y'] = np.where(df.closed, np.nan, df.lvl)
+    df['x'] = 0.0
+    model = fit(df, FIT_END, features=['x'], params={'max_iter': 5, 'min_samples_leaf': 1}, offset='lvl')
+    h = predict(model, df.assign(has_sold=True), FIT_END, closed_store_rule=False)
+    assert np.allclose(h.pred_log, h.lvl, atol=1e-6)

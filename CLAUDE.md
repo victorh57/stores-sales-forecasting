@@ -22,7 +22,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
 - **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
   de scikit-learn.
-- Tests : `.venv\Scripts\python -m pytest` (35 tests, ~2 s). Les lancer avant tout commit.
+- Tests : `.venv\Scripts\python -m pytest` (37 tests, ~4 s). Les lancer avant tout commit.
 - Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min pour
   les modèles par horizon. Les lancer en arrière-plan. Exécuter un notebook :
   `.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace notebooks/XX.ipynb`.
@@ -44,6 +44,9 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `gbm`, `gbm_by_horizon`) : lignes retirées de l'entraînement ; option `params` : hyperparamètres qui remplacent
   ceux de `PARAMS` ; **`exclude=anomalous_rows`** retire les jours de
   fermeture de magasin (`store_closure_days`), retenu depuis le notebook 07 : à passer dans toutes les expériences.
+  Option `offset` (de `fit`, `gbm`, `gbm_by_horizon`) : cible relative `y − offset` (ex. `'mean_14'`) ; option
+  `features` de `gbm_by_horizon` : fonction df → variables. `mask_closure_sales(panel, known_until)` : ventes des jours
+  de fermeture → NaN avant `build_features` (testé, non retenu, notebook 10).
 - Cible : `y = log1p(sales)` ; prévisions en log puis `expm1`.
 
 ## Validation et décision
@@ -55,8 +58,11 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   graine à l'autre, ±0,015 d'une fenêtre à l'autre. Un gain systématique sur 5/5 fenêtres peut justifier une exception
   (à expliquer).
 - La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036 pour
-  v1 et v2, + 0,008 seulement pour la v3 : la v3 gagne 0,030 sur Kaggle contre 0,001 en validation, écart inexpliqué,
-  cf. notebook 09).
+  v1 et v2, + 0,008 pour la v3). L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué**
+  (notebook 10) : les fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien »
+  via `store_nbr` + calendrier ; le test tombe à la date anniversaire, aucune fenêtre de validation ne pouvait le voir.
+- **Contrôle avant chaque soumission** : comparer, magasin par magasin, le niveau prévu sur le test (moyenne de
+  log1p) au niveau récent (19/07 → 15/08/2017) ; un écart > ~0,1 en log doit s'expliquer (cf. notebook 10, partie 1).
 
 ## Résultats (02/12/2026)
 
@@ -73,15 +79,21 @@ dominent le score quand elles arrivent ; SCHOOL AND OFFICE SUPPLIES (rentrée sc
 prévue. Le biais de niveau est faible (−0,017 en log, ventes prévues à ~96 %) : le corriger ne ferait gagner que 0,0007.
 Retirer la période du séisme (avril-mai 2016) dégrade le score (notebook 07). GROCERY II est très sous-estimée (−0,22).
 Les hyperparamètres sont sur un plateau : 8 variantes de `PARAMS`, toutes à ±0,001 (notebook 08) ; on garde `PARAMS`.
+Une anomalie de l'historique peut être apprise par cœur via identifiant + calendrier et ressortir un an plus tard
+(notebook 10). Retirer `dayofyear` dégrade la fenêtre 16 → 31/08/2016 (+0,005) : on le garde.
+
+## En cours (02/12/2026, soir, travail autonome)
+
+- Étape 0 faite (notebook 10, commitée).
+- Étapes 1-2 : `experiments/ensembles.py` (retard 16) : 3 graines « réf », 3 graines `max_features 0,5`, cible
+  relative `mean_14` et `dow_mean_8w` ; prévisions dans `data/processed/ensembles_preds.pkl`, mélanges calculés
+  ensuite avec `blend_scores`. Puis : notebook 11, confirmation par horizon des mélanges retenus.
 
 ## Prochaines étapes
 
-Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages, soumission v3). Tri rapide avec `gbm()` (retard 16),
+Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages, soumission v3, écart de la v3). Tri rapide avec `gbm()` (retard 16),
 confirmation des variantes retenues avec `gbm_by_horizon`, toujours avec `exclude=anomalous_rows`.
 
-0. **Comprendre l'écart de la v3** (gain Kaggle 30 fois celui de la validation) : comparer, fenêtre par fenêtre,
-   le niveau des prévisions (ventes totales, biais) avec et sans `exclude=anomalous_rows`, pour savoir si la
-   validation reste fiable avant de continuer.
 1. **Ensembles** : moyenne de 3 graines avec `params={'max_features': 0.5}` (ne coûte que +0,0004 seul,
    notebook 08), mélange de variantes.
 2. **Cible relative** au niveau récent (`y − mean_14`), puis mélange avec la cible actuelle.
