@@ -72,7 +72,8 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 | v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
 | v2 : modèles par horizon (4 groupes) | 06 | 0,3863 | 0,4227 |
 | v3 : v2 + entraînement sans les jours de fermeture | 07, 09 | 0,3853 | 0,3928 |
-| **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11, 12 | **0,3839** | **0,3900** |
+| v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives) | 11, 12 | 0,3839 | 0,3900 |
+| **v5 : v4 + pondération des lignes récentes (demi-vie 180 j)** | 13 | **0,3823** | |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -86,18 +87,21 @@ Ensembles (notebook 11) : la diversité compte plus que le nombre. 3 graines du 
 corrélées à 0,994) ; la cible relative (`y − mean_14`, `y − dow_mean_8w`), moins bonne seule (+0,002 / +0,006), apporte
 le plus en mélange (corrélation 0,97-0,98). Mélange retenu, `experiments/ensembles.py` : `MEMBERS` « réf g0 »,
 « mf 0,5 g0 », « relatif mean_14 », « relatif dow_mean_8w », moyenne simple des log1p.
+Période (notebook 13) : raccourcir l'historique dégrade ; pondérer par `half_life=180` aide (−0,0030 retard 16, 5/5 ;
+−0,0017 sur le mélange, 2 améliorées / 3 neutres, retenu de justesse, à confirmer sur Kaggle) ; 90 j surpondère le
+séisme et casse la fenêtre 2016 (+0,022). Options de `fit` : `train_days`, `half_life`.
 
 ## En cours (03/12/2026)
 
-- v4 soumise (Kaggle 0,3900). Prochaine étape : étape 1 du plan (période d'entraînement, pondération).
+- Étape « période » faite (notebook 13). v5 = v4 avec `half_life=180` pour les 4 membres : fichier à préparer
+  (notebook 14), soumission sur demande.
 
 ## Prochaines étapes
 
 Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages, soumission v3, écart de la v3, ensembles
-et cible relative). Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues avec `gbm_by_horizon`,
+et cible relative, période d'entraînement). Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues avec `gbm_by_horizon`,
 toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange à 4 membres.
 
-1. Période d'entraînement (`TRAIN_START` 2016-01-01 / 2016-08-15) et pondération des données récentes (`sample_weight`).
-2. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]`.
-3. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
-4. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission (sur demande).
+1. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]`.
+2. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
+3. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission (sur demande).

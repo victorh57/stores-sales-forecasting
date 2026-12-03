@@ -85,19 +85,28 @@ def _offset(rows, offset):
     return 0.0 if offset is None else rows[offset].fillna(0).to_numpy()
 
 
-def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=None):
+def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=None, train_days=None,
+        half_life=None):
     """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
     Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`.
     `exclude` : lignes d'entraînement à retirer (cf. `training_rows`).
     `params` : hyperparamètres qui remplacent ceux de `PARAMS` (ex. `{'learning_rate': 0.03}`).
     `offset` : nom d'une colonne (ex. 'mean_14') ; le modèle apprend alors la cible relative
-    `y − offset` (offset manquant → 0), et `predict` rajoute l'offset (retenu dans `model.offset_`)."""
+    `y − offset` (offset manquant → 0), et `predict` rajoute l'offset (retenu dans `model.offset_`).
+    `train_days` : n'entraîner que sur les `train_days` derniers jours avant `fit_end` (en plus de `TRAIN_START`).
+    `half_life` : pondération des lignes selon leur ancienneté, poids 0,5 ** (âge en jours / half_life)
+    (1 pour le jour `fit_end`)."""
     features = feature_columns(df) if features is None else list(features)
     rows = training_rows(df, fit_end, exclude)
+    if train_days is not None:
+        rows = rows[rows.date > fit_end - pd.Timedelta(days=train_days)]
+    weight = None
+    if half_life is not None:
+        weight = 0.5 ** ((fit_end - rows.date).dt.days.to_numpy() / half_life)
     model = HistGradientBoostingRegressor(
         **{**PARAMS, **(params or {})},
         categorical_features=[c in CATEGORICAL for c in features], random_state=seed)
-    model.fit(rows[features], rows.y - _offset(rows, offset))
+    model.fit(rows[features], rows.y - _offset(rows, offset), sample_weight=weight)
     model.offset_ = offset
     return model
 
@@ -144,12 +153,13 @@ def predict(model, df, fit_end, closed_store_rule=True):
     return horizon
 
 
-def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None, offset=None):
+def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None, offset=None, **fit_kw):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
-    `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`)."""
+    `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`).
+    `fit_kw` : autres options de `fit` (`train_days`, `half_life`)."""
     def run(df, fit_end):
         cols = features(df) if callable(features) else features
-        model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset)
+        model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset, **fit_kw)
         return predict(model, df, fit_end, closed_store_rule)
     return run
 
@@ -209,7 +219,7 @@ HORIZON_GROUPS = [(1, 4), (5, 8), (9, 12), (13, 16)]
 
 
 def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_store_rule=True, exclude=None,
-                   params=None, features=None, offset=None):
+                   params=None, features=None, offset=None, **fit_kw):
     """Un gradient boosting par groupe de jours de l'horizon, sous la forme attendue par `backtest`.
 
     `build_df_lag(raw, fit_end, min_lag)` construit les variables avec le retard minimum demandé
@@ -217,7 +227,8 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
     les variables de retard minimum b, puis ne prévoit que les jours fit_end + a … fit_end + b :
     aucune variable ne lit de vente postérieure à `fit_end`. Tous les groupes sont construits par
     `build_df_lag` ; le df reçu de `backtest` ne sert qu'à définir les lignes de l'horizon.
-    `features` : fonction df → liste de variables (les noms des retards changent d'un groupe à l'autre)."""
+    `features` : fonction df → liste de variables (les noms des retards changent d'un groupe à l'autre).
+    `fit_kw` : autres options de `fit` (`train_days`, `half_life`)."""
     keys = ['date', 'store_nbr', 'family']
     covered = sorted(d for a, b in groups for d in range(a, b + 1))
     if covered != list(range(1, HORIZON + 1)):
@@ -228,7 +239,8 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
         for a, b in groups:
             dfg = build_df_lag(raw, fit_end, b)
             cols = features(dfg) if features is not None else None
-            model = fit(dfg, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset)
+            model = fit(dfg, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset,
+                        **fit_kw)
             h = predict(model, dfg, fit_end, closed_store_rule)
             day = (h.date - fit_end).dt.days
             parts.append(h.loc[(day >= a) & (day <= b), keys + ['pred_log']].assign(horizon_group=f'{a}-{b}'))

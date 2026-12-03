@@ -12,6 +12,7 @@ Membres :
 Lancer depuis la racine du projet :
     .venv\\Scripts\\python experiments\\ensembles.py                   # retard 16 (≈ 35 min)
     .venv\\Scripts\\python experiments\\ensembles.py --horizon --members "réf g0" "..."
+    .venv\\Scripts\\python experiments\\ensembles.py --horizon --half-life 180 --members ...   # pondération récente
 Résultats : reports/results/ensembles_scores[_horizon].csv et data/processed/ensembles_preds[_horizon].pkl.
 """
 import argparse
@@ -74,14 +75,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--horizon', action='store_true', help='modèles par horizon (gbm_by_horizon)')
     parser.add_argument('--members', nargs='+', default=list(MEMBERS), choices=list(MEMBERS))
+    parser.add_argument('--half-life', type=float, default=None, help='pondération des lignes récentes (jours)')
     args = parser.parse_args()
     raw = load_raw()
+    extra = {} if args.half_life is None else {'half_life': args.half_life}
     if args.horizon:
-        models = {n: gbm_by_horizon(raw, build_df_lag, exclude=anomalous_rows, **MEMBERS[n]) for n in args.members}
+        models = {n: gbm_by_horizon(raw, build_df_lag, exclude=anomalous_rows, **MEMBERS[n], **extra)
+                  for n in args.members}
     else:
-        models = {n: gbm(exclude=anomalous_rows, **MEMBERS[n]) for n in args.members}
+        models = {n: gbm(exclude=anomalous_rows, **MEMBERS[n], **extra) for n in args.members}
     scores, preds = backtest(raw, BACKTEST_FIT_ENDS, build_df, models)
-    suffix = '_horizon' if args.horizon else ''
+    suffix = (f'_hl{args.half_life:g}' if args.half_life else '') + ('_horizon' if args.horizon else '')
     PROCESSED.mkdir(parents=True, exist_ok=True)
     preds[['date', 'store_nbr', 'family', 'y', 'pred_log', 'model', 'window', 'unforeseen_closure']].to_pickle(
         PROCESSED / f'ensembles_preds{suffix}.pkl')

@@ -128,3 +128,18 @@ def test_cible_relative_offset():
     model = fit(df, FIT_END, features=['x'], params={'max_iter': 5, 'min_samples_leaf': 1}, offset='lvl')
     h = predict(model, df.assign(has_sold=True), FIT_END, closed_store_rule=False)
     assert np.allclose(h.pred_log, h.lvl, atol=1e-6)
+
+
+def test_train_days_et_half_life():
+    """train_days restreint l'entraînement aux derniers jours ; half_life donne plus de poids aux jours récents :
+    avec une cible qui vaut 1 sur les vieux jours et 3 sur les récents, la prévision se rapproche de 3."""
+    from src.model import fit
+    df = make_df()
+    df['x'] = 0.0
+    recent = df.date > FIT_END - pd.Timedelta(days=10)
+    df['y'] = np.where(df.closed, np.nan, np.where(recent, 3.0, 1.0))
+    p = dict(max_iter=50, min_samples_leaf=1, learning_rate=0.5, l2_regularization=0.0)
+    pred = lambda **kw: fit(df, FIT_END, features=['x'], params=p, **kw).predict(df[['x']].iloc[:1])[0]
+    assert np.isclose(pred(train_days=10), 3.0, atol=1e-3)
+    flat, weighted = pred(), pred(half_life=3)
+    assert flat < 2.0 < weighted < 3.0
