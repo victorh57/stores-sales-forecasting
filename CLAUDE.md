@@ -89,8 +89,8 @@ le plus en mélange (corrélation 0,97-0,98). Mélange retenu, `experiments/ense
 
 ## En cours (03/12/2026)
 
-- Étapes 1-2 faites (notebook 11). Suite : soumission v4 = mélange à 4 membres par horizon (notebook 12, fichier
-  prêt mais **non soumis** sans demande), avec le contrôle par magasin du notebook 10.
+- Soumission v4 prête (`submissions/submission_v4_melange.csv`, notebook 12), contrôles OK, **non soumise** : attendre la
+  demande. Ensuite : étape 1 du plan (période d'entraînement, pondération).
 
 ## Prochaines étapes
 
