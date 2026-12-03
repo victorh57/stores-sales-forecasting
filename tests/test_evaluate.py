@@ -149,7 +149,7 @@ def test_les_variables_ne_lisent_pas_les_ventes_posterieures_au_retard_minimum()
     les ventes après le cutoff : c'est ce qui permet au modèle du groupe de jours (…, m) de prévoir
     ces jours sans connaître leurs ventes."""
     from src.data import build_panel
-    from src.features import build_features, feature_columns
+    from src.features import add_extra_features, build_features, feature_columns
     dates = pd.date_range('2016-10-01', '2017-03-31')
     rng = np.random.default_rng(0)
     rows = [dict(id=i, date=d, store_nbr=s, family=f, sales=float(rng.integers(0, 200)), onpromotion=int(rng.integers(0, 5)))
@@ -165,6 +165,7 @@ def test_les_variables_ne_lisent_pas_les_ventes_posterieures_au_retard_minimum()
             d.loc[d.date > cutoff, 'sales'] = sales_after_cutoff
             train, test = d[d.date <= '2017-03-15'], d[d.date > '2017-03-15'].drop(columns='sales')
             df = build_features(build_panel(train, test, start=dates[0], fix_promo=False), stores, holidays, min_lag=m)
+            df = add_extra_features(df, None, groups=('niveau', 'agrégats'), min_lag=m)
             keep = df.date <= cutoff + pd.Timedelta(days=m)
             return df.loc[keep, feature_columns(df)].reset_index(drop=True)
         pd.testing.assert_frame_equal(feats(0.0), feats(9999.0))

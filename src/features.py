@@ -174,6 +174,7 @@ EXTRA_GROUPS = {
     'an dernier': ['ly_level', 'ly_ramp'],
     'pétrole': ['oil', 'oil_vs_28'],
     'transactions': ['trans_mean_14', 'trans_trend'],
+    'niveau': ['ewm_7', 'ewm_14', 'ewm_28', 'median_28', 'nonzero_mean_28'],
 }
 EXTRA_FEATURES = [c for cols in EXTRA_GROUPS.values() for c in cols]
 
@@ -188,7 +189,9 @@ def add_extra_features(df, raw, groups=tuple(EXTRA_GROUPS), min_lag=HORIZON):
     - pétrole : prix du jour (connu à l'avance, test compris, complété sur les jours non cotés)
       et écart à sa moyenne des 28 jours précédents ;
     - transactions : log1p du nombre de tickets du magasin, moyenne sur 14 jours à partir de J−16,
-      et tendance.
+      et tendance ;
+    - niveau : estimations plus robustes du niveau récent de la série à partir de J−16 : moyennes
+      exponentielles (demi-vies 7, 14 et 28 jours), médiane sur 28 jours, moyenne des jours avec vente sur 28 jours.
     Les retards « J−16 » ci-dessus valent pour min_lag = 16 (défaut) : passer le même `min_lag` que
     build_features. Ces variables ne lisent aucune vente plus récente que J−min_lag.
     """
@@ -226,6 +229,12 @@ def add_extra_features(df, raw, groups=tuple(EXTRA_GROUPS), min_lag=HORIZON):
         m14, m7, m28 = (tb.rolling(w, min_periods=1).mean() for w in (14, 7, 28))
         out['trans_mean_14'] = m14.reindex(columns=stores).set_axis(Y.columns, axis=1)
         out['trans_trend'] = (m7 - m28).reindex(columns=stores).set_axis(Y.columns, axis=1)
+
+    if 'niveau' in groups:
+        for h in (7, 14, 28):
+            out[f'ewm_{h}'] = base.ewm(halflife=h, min_periods=1).mean()
+        out['median_28'] = base.rolling(28, min_periods=1).median()
+        out['nonzero_mean_28'] = base.where(base > 0).rolling(28, min_periods=1).mean()
 
     for name, w in out.items():
         df[name] = w.to_numpy().ravel()

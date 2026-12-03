@@ -65,10 +65,12 @@ def anomalous_rows(df, fit_end, closures=True, after_reopen=0, periods=()):
     return mask
 
 
-def training_rows(df, fit_end, exclude=None):
-    """Lignes d'entraînement : hors 25/12, hors jours antérieurs à la première vente de la série.
+def training_rows(df, fit_end, exclude=None, train_start=None):
+    """Lignes d'entraînement : à partir de `train_start` (par défaut `TRAIN_START`), hors 25/12, hors jours
+    antérieurs à la première vente de la série.
     `exclude` : fonction (df, fit_end) → masque booléen des lignes à retirer en plus (cf. `anomalous_rows`)."""
-    m = (df.date >= TRAIN_START) & (df.date <= fit_end) & ~df.closed & df.has_sold & df.y.notna()
+    start = TRAIN_START if train_start is None else pd.Timestamp(train_start)
+    m = (df.date >= start) & (df.date <= fit_end) & ~df.closed & df.has_sold & df.y.notna()
     if exclude is not None:
         m &= ~exclude(df, fit_end)
     return df[m]
@@ -86,7 +88,7 @@ def _offset(rows, offset):
 
 
 def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=None, train_days=None,
-        half_life=None, target='log'):
+        half_life=None, target='log', train_start=None):
     """Entraîne le gradient boosting jusqu'à `fit_end`, sur `features` (par défaut toutes les variables).
     Le modèle retient ses variables (`feature_names_in_`), réutilisées par `predict`.
     `exclude` : lignes d'entraînement à retirer (cf. `training_rows`).
@@ -97,13 +99,14 @@ def fit(df, fit_end, seed=0, features=None, exclude=None, params=None, offset=No
     `half_life` : pondération des lignes selon leur ancienneté, poids 0,5 ** (âge en jours / half_life)
     (1 pour le jour `fit_end`).
     `target` : 'log' (défaut, perte quadratique sur y = log1p(ventes)) ou 'poisson' (perte de Poisson sur les ventes
-    brutes, prévision ramenée en log1p par `predict` ; incompatible avec `offset`)."""
+    brutes, prévision ramenée en log1p par `predict` ; incompatible avec `offset`).
+    `train_start` : premier jour d'entraînement (par défaut `TRAIN_START` ; historique long : cf. notebook 17)."""
     if target not in ('log', 'poisson'):
         raise ValueError(f"target doit valoir 'log' ou 'poisson' : {target}")
     if target == 'poisson' and offset is not None:
         raise ValueError("la cible relative (offset) n'est pas compatible avec target='poisson'")
     features = feature_columns(df) if features is None else list(features)
-    rows = training_rows(df, fit_end, exclude)
+    rows = training_rows(df, fit_end, exclude, train_start)
     if train_days is not None:
         rows = rows[rows.date > fit_end - pd.Timedelta(days=train_days)]
     weight = None
@@ -166,7 +169,7 @@ def predict(model, df, fit_end, closed_store_rule=True):
 def gbm(seed=0, closed_store_rule=True, features=None, exclude=None, params=None, offset=None, **fit_kw):
     """Le gradient boosting, sous la forme attendue par `backtest` : (df, fit_end) → horizon prévu.
     `features` : liste de variables, ou fonction df → liste (ex. `lambda df: features_without(df, 'fêtes')`).
-    `fit_kw` : autres options de `fit` (`train_days`, `half_life`, `target`)."""
+    `fit_kw` : autres options de `fit` (`train_days`, `half_life`, `target`, `train_start`)."""
     def run(df, fit_end):
         cols = features(df) if callable(features) else features
         model = fit(df, fit_end, seed=seed, features=cols, exclude=exclude, params=params, offset=offset, **fit_kw)
@@ -238,7 +241,7 @@ def gbm_by_horizon(raw, build_df_lag, seed=0, groups=HORIZON_GROUPS, closed_stor
     aucune variable ne lit de vente postérieure à `fit_end`. Tous les groupes sont construits par
     `build_df_lag` ; le df reçu de `backtest` ne sert qu'à définir les lignes de l'horizon.
     `features` : fonction df → liste de variables (les noms des retards changent d'un groupe à l'autre).
-    `fit_kw` : autres options de `fit` (`train_days`, `half_life`, `target`)."""
+    `fit_kw` : autres options de `fit` (`train_days`, `half_life`, `target`, `train_start`)."""
     keys = ['date', 'store_nbr', 'family']
     covered = sorted(d for a, b in groups for d in range(a, b + 1))
     if covered != list(range(1, HORIZON + 1)):

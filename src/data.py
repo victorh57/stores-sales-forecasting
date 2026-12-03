@@ -26,7 +26,12 @@ def load_raw(data_dir=RAW):
     }
 
 
-def build_panel(train, test, start=CLEAN_START, fix_promo=True, known_until=None):
+LONG_START = pd.Timestamp('2013-01-01')     # début des données brutes (historique long, notebook 17)
+PROMO_START = pd.Timestamp('2014-04-01')    # premier jour où des promotions sont enregistrées
+
+
+def build_panel(train, test, start=CLEAN_START, fix_promo=True, known_until=None, mask_dead=False,
+                promo_start=None):
     """Grille complète date × magasin × famille, de `start` à la fin du test.
 
     Colonnes : date, store_nbr, family, sales (NaN sur le test et les jours fermés),
@@ -39,6 +44,11 @@ def build_panel(train, test, start=CLEAN_START, fix_promo=True, known_until=None
     Attention : un panel construit ainsi ne doit pas servir à entraîner le modèle final
     (les jours après `known_until` n'y ont pas le contrôle des fermetures) ; le reconstruire
     avec la valeur par défaut avant de réentraîner sur tout l'historique.
+
+    Historique long (départ `LONG_START`, notebook 17) :
+    - `mask_dead` : ventes des mois où une famille ne vend rien dans aucun magasin mises à NaN (`mask_dead_months` :
+      ventes non enregistrées, faux zéros) ;
+    - `promo_start` : promotions mises à NaN avant cette date (ex. `PROMO_START` : avant, 0 veut dire « inconnu »).
     """
     full = pd.concat([train, test], ignore_index=True)
     full = full[full.date >= start]
@@ -52,9 +62,29 @@ def build_panel(train, test, start=CLEAN_START, fix_promo=True, known_until=None
     panel['closed'] = (panel.date.dt.month == 12) & (panel.date.dt.day == 25)
     panel['is_test'] = panel.date > train.date.max()
     panel['onpromotion'] = panel.onpromotion.fillna(0)
+    if promo_start is not None:
+        panel.loc[panel.date < pd.Timestamp(promo_start), 'onpromotion'] = np.nan
     # sales reste NaN les 25/12 : jour sans information, ignoré dans les moyennes glissantes
     panel = panel.sort_values(['date', 'store_nbr', 'family'], ignore_index=True)
+    if mask_dead:
+        panel = mask_dead_months(panel, known_until)
     return fix_promo_gaps(panel, known_until=known_until) if fix_promo else panel
+
+
+def mask_dead_months(panel, known_until=None):
+    """Ventes mises à NaN pour les mois (calendaires) où une famille ne vend rien dans aucun magasin.
+
+    Avant juin 2015, 12 familles ont des mois entiers à zéro partout (ventes non enregistrées, cf. notebook 01) :
+    ce ne sont pas de vraies absences de vente. Seuls les mois entièrement connus (≤ `known_until`, par défaut le
+    dernier jour hors test) sont examinés : la fenêtre de validation et le test ne sont jamais touchés."""
+    known_until = _resolve_known_until(panel, known_until)
+    month = panel.date.dt.to_period('M')
+    complete = month.dt.end_time.dt.normalize() <= known_until       # mois entièrement connu
+    tot = panel[complete].groupby([month[complete], panel.family[complete]]).sales.sum(min_count=1)
+    dead = tot.index[tot.eq(0).to_numpy()]
+    out = panel.copy()
+    out.loc[pd.MultiIndex.from_arrays([month, out.family]).isin(dead), 'sales'] = np.nan
+    return out
 
 
 KEYS = ['date', 'store_nbr', 'family']

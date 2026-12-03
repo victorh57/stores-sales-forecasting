@@ -144,15 +144,25 @@ améliorées, 3 neutres), même débiaisé : non retenu. « sans id » dégrade 
 mélange) : non retenu. GROCERY II : saut de niveau début mai 2017 (≈ 2,5 → 2,9 en log), rattrapé lentement par le
 modèle (biais de juin-juillet), absorbé à la dernière fenêtre (+0,05) : pas d'action.
 
+Réflexion approfondie (03/12/2026, prévisions du mélange v4) : plancher Poisson ~0,26 (bruit de comptage) ; oracle
+« niveau réel série × fenêtre » 0,345, mais le biais d'une série ne persiste pas d'une fenêtre à l'autre (corr. −0,05
+à 0,17 : corriger par le biais passé n'apporte rien) ; calibration déjà bonne (écarts ≤ 0,03 par tranche) ; chocs
+communs famille × jour −0,013 et magasin × jour −0,011 (oracles), sans lien avec l'intensité des promotions ; mélanges
+supplémentaires (+ retard 16, + demi-vie, + Poisson) ±0,001 ; pires dates = fêtes et ponts, absents du test. Le
+16/08/2017 : v4 +0,16 en log au-dessus du mercredi suivant (promotions hors historique), cohérent avec sa réponse
+aux fortes promotions en validation : pas de correction. **Le modèle est proche de son plafond avec les données
+actuelles : seule source inexploitée, l'historique 2013 → mai 2015** (21 familles saines, ~1,0 M de lignes ; 12
+familles à mois morts ; promotions inconnues avant le 01/04/2014). Options : `build_panel(mask_dead=True,
+promo_start=PROMO_START, start=LONG_START)`, `fit(train_start=...)`, `experiments/long_history.py` (notebook 17) ;
+groupe de variables « niveau » (moyennes exponentielles, médiane, moyenne des jours avec vente).
+
 ## En cours (03/12/2026)
 
-- Plan du 03/12/2026 terminé (notebooks 15 et 16) : aucune variante ne passe la validation, **la v4 reste la
-  référence**, pas de v6. Soumission de diagnostic de la rentrée : 0,3915 (pire que la v4), hypothèse réfutée.
+- Plan « réflexion approfondie » en cours : variables de niveau (`extra_features.py --groups niveau --exclude`) et
+  historique long (`long_history.py`), puis v6 et soumission Kaggle (demandée par l'utilisateur).
 
 ## Prochaines étapes
 
-Plan du 03/12/2026 : rentrée scolaire (15), membre Poisson / sans identifiants (16), GROCERY II (16) — tous faits,
-rien de retenu. Pistes restantes :
-
-1. ~~Soumission de diagnostic de la rentrée~~ : faite, 0,3915 (v4 : 0,3900), recalage non retenu.
-2. Nouvelle revue de l'erreur si l'on veut continuer : les gains restants en validation sont tous ≤ 0,001.
+1. Historique long (notebook 17) : tri au retard 16, confirmation par horizon si gain, mélange.
+2. Variables « niveau » au retard 16.
+3. v6 = meilleure combinaison (+ 3 graines par membre si une v6 est préparée), contrôles, soumission.
