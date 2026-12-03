@@ -22,10 +22,13 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
 - **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
   de scikit-learn.
-- Tests : `.venv\Scripts\python -m pytest` (37 tests, ~4 s). Les lancer avant tout commit.
-- Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min pour
-  les modèles par horizon. Les lancer en arrière-plan. Exécuter un notebook :
-  `.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace notebooks/XX.ipynb`.
+- Tests : `.venv\Scripts\python -m pytest` (38 tests, ~3 s). Les lancer avant tout commit.
+- Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min par
+  modèle par horizon (≈ 1 h 40 pour les 4 membres du mélange v4) ; fichier de soumission v4 ≈ 20 min. Les lancer en
+  arrière-plan ; `backtest` affiche une ligne par (fenêtre, modèle) terminé. **La mise en veille du PC suspend les
+  calculs** (ils reprennent au réveil, résultats intacts). Exécuter un notebook :
+  `.venv\Scripts\jupyter nbconvert --to notebook --execute --inplace notebooks/XX.ipynb` (vérifier d'abord la
+  syntaxe des cellules d'un notebook généré par script : une erreur en fin de notebook fait perdre l'entraînement).
 
 ## Code (`src/`)
 
@@ -45,9 +48,21 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   ceux de `PARAMS` ; **`exclude=anomalous_rows`** retire les jours de
   fermeture de magasin (`store_closure_days`), retenu depuis le notebook 07 : à passer dans toutes les expériences.
   Option `offset` (de `fit`, `gbm`, `gbm_by_horizon`) : cible relative `y − offset` (ex. `'mean_14'`) ; option
-  `features` de `gbm_by_horizon` : fonction df → variables. `mask_closure_sales(panel, known_until)` : ventes des jours
-  de fermeture → NaN avant `build_features` (testé, non retenu, notebook 10).
+  `features` de `gbm_by_horizon` : fonction df → variables ; options `train_days` / `half_life` de `fit` (transmises
+  par `gbm`, `gbm_by_horizon`) : historique raccourci / pondération des lignes récentes (non retenues, notebooks 13-14).
+  `mask_closure_sales(panel, known_until)` : ventes des jours de fermeture → NaN avant `build_features` (non retenu,
+  notebook 10).
 - Cible : `y = log1p(sales)` ; prévisions en log puis `expm1`.
+
+## Expériences (`experiments/`) et modèle de référence
+
+- Un script par étude, lancé depuis la racine : `ablation.py`, `extra_features.py` (05), `cleaning.py` (07),
+  `tuning.py` (08), `closures.py` (10), `ensembles.py` (11, 13), `training_period.py` (13). Option `--horizon` pour les
+  modèles par horizon. Scores dans `reports/results/*.csv` (versionnés), prévisions dans `data/processed/*.pkl`
+  (non versionnées : `ensembles_preds[_horizon].pkl` contient les membres de la v4 sur les 5 fenêtres).
+- **Modèle de référence = v4** : 4 membres par horizon (`ensembles.MEMBERS` « réf g0 », « mf 0,5 g0 », « relatif
+  mean_14 », « relatif dow_mean_8w », `exclude=anomalous_rows`), moyenne des log1p ; mélanges recalculés sans
+  réentraîner avec `ensembles.blend_scores(preds, {nom: [membres]})`. Fichier final : notebook 12.
 
 ## Validation et décision
 
@@ -56,11 +71,12 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 - Règle de décision : retenir une variante si elle améliore **au moins 4 fenêtres sur 5** avec un gain moyen
   **≥ 0,005** ; pour une règle rare, aucune fenêtre dégradée et un gain là où elle s'applique. Bruit : ±0,001 d'une
   graine à l'autre, ±0,015 d'une fenêtre à l'autre. Un gain systématique sur 5/5 fenêtres peut justifier une exception
-  (à expliquer).
+  (à expliquer), **à condition qu'il tienne aussi avec les modèles par horizon / le mélange** : la v5 (5/5 avec le
+  retard 16, mais 2/5 sur le mélange) a perdu sur Kaggle.
 - La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036 pour
   v1 et v2, + 0,008 pour la v3, + 0,006 pour la v4 : gain v4 de 0,0029 sur Kaggle pour 0,0013 en validation ;
-  v5 : −0,0017 en validation mais +0,0007 sur Kaggle). L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué**
-  (notebook 10) : les fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien »
+  v5 : −0,0017 en validation mais +0,0007 sur Kaggle).
+- L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué** (notebook 10) : les fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien »
   via `store_nbr` + calendrier ; le test tombe à la date anniversaire, aucune fenêtre de validation ne pouvait le voir.
 - **Contrôle avant chaque soumission** : comparer, magasin par magasin, le niveau prévu sur le test (moyenne de
   log1p) au niveau récent (19/07 → 15/08/2017) ; un écart > ~0,1 en log doit s'expliquer (cf. notebook 10, partie 1).
@@ -102,9 +118,10 @@ modèle. Leçon : un gain concentré sur 2 fenêtres ne suffit pas, même sans d
 ## Prochaines étapes
 
 Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages, soumission v3, écart de la v3, ensembles
-et cible relative, période d'entraînement). Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues avec `gbm_by_horizon`,
-toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange à 4 membres.
+et cible relative, période d'entraînement). Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues
+avec `gbm_by_horizon`, toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange v4.
 
-1. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]`.
+1. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]` (option `groups`
+   de `gbm_by_horizon` ; pas de tri possible au retard 16, ≈ 40 min par membre).
 2. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
 3. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission (sur demande).
