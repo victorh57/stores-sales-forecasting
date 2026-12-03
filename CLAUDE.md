@@ -76,8 +76,9 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 - La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036 pour
   v1 et v2, + 0,008 pour la v3, + 0,006 pour la v4 : gain v4 de 0,0029 sur Kaggle pour 0,0013 en validation ;
   v5 : −0,0017 en validation mais +0,0007 sur Kaggle).
-- L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué** (notebook 10) : les fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien »
-  via `store_nbr` + calendrier ; le test tombe à la date anniversaire, aucune fenêtre de validation ne pouvait le voir.
+- L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué** (notebook 10) : les
+  fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien » via `store_nbr` +
+  calendrier ; le test tombe à la date anniversaire, aucune fenêtre de validation ne pouvait le voir.
 - **Contrôle avant chaque soumission** : comparer, magasin par magasin, le niveau prévu sur le test (moyenne de
   log1p) au niveau récent (19/07 → 15/08/2017) ; un écart > ~0,1 en log doit s'expliquer (cf. notebook 10, partie 1).
 
