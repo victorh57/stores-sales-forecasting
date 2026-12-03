@@ -58,7 +58,8 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   graine à l'autre, ±0,015 d'une fenêtre à l'autre. Un gain systématique sur 5/5 fenêtres peut justifier une exception
   (à expliquer).
 - La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036 pour
-  v1 et v2, + 0,008 pour la v3, + 0,006 pour la v4 : gain v4 de 0,0029 sur Kaggle pour 0,0013 en validation). L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué**
+  v1 et v2, + 0,008 pour la v3, + 0,006 pour la v4 : gain v4 de 0,0029 sur Kaggle pour 0,0013 en validation ;
+  v5 : −0,0017 en validation mais +0,0007 sur Kaggle). L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué**
   (notebook 10) : les fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien »
   via `store_nbr` + calendrier ; le test tombe à la date anniversaire, aucune fenêtre de validation ne pouvait le voir.
 - **Contrôle avant chaque soumission** : comparer, magasin par magasin, le niveau prévu sur le test (moyenne de
@@ -72,8 +73,8 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 | v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
 | v2 : modèles par horizon (4 groupes) | 06 | 0,3863 | 0,4227 |
 | v3 : v2 + entraînement sans les jours de fermeture | 07, 09 | 0,3853 | 0,3928 |
-| v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives) | 11, 12 | 0,3839 | 0,3900 |
-| **v5 : v4 + pondération des lignes récentes (demi-vie 180 j)** | 13 | **0,3823** | |
+| **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11, 12 | **0,3839** | **0,3900** |
+| v5 : v4 + pondération des lignes récentes (demi-vie 180 j), non retenue | 13, 14 | 0,3823 | 0,3907 |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -88,12 +89,15 @@ corrélées à 0,994) ; la cible relative (`y − mean_14`, `y − dow_mean_8w`)
 le plus en mélange (corrélation 0,97-0,98). Mélange retenu, `experiments/ensembles.py` : `MEMBERS` « réf g0 »,
 « mf 0,5 g0 », « relatif mean_14 », « relatif dow_mean_8w », moyenne simple des log1p.
 Période (notebook 13) : raccourcir l'historique dégrade ; pondérer par `half_life=180` aide (−0,0030 retard 16, 5/5 ;
-−0,0017 sur le mélange, 2 améliorées / 3 neutres, retenu de justesse, à confirmer sur Kaggle) ; 90 j surpondère le
-séisme et casse la fenêtre 2016 (+0,022). Options de `fit` : `train_days`, `half_life`.
+−0,0017 sur le mélange, 2 améliorées / 3 neutres) ; **mais Kaggle +0,0007 (v5) : non retenu**, la v4 reste le meilleur
+modèle. Leçon : un gain concentré sur 2 fenêtres ne suffit pas, même sans dégradation ; s'en tenir à la règle des
+4 fenêtres sur 5. 90 j surpondère le séisme et casse la fenêtre 2016 (+0,022). Options de `fit` : `train_days`,
+`half_life` (non utilisées).
 
 ## En cours (03/12/2026)
 
-- v5 prête (`submissions/submission_v5_demi_vie.csv`, notebook 14), contrôles OK, **non soumise** : attendre la demande.
+- v5 soumise (0,3907, moins bien que la v4 : 0,3900) ; la v4 reste la référence. Prochaine étape : groupes d'horizon
+  plus fins (étape 1 ci-dessous), à comparer au mélange v4 sans pondération.
 
 ## Prochaines étapes
 
