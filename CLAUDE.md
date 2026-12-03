@@ -58,13 +58,13 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   graine à l'autre, ±0,015 d'une fenêtre à l'autre. Un gain systématique sur 5/5 fenêtres peut justifier une exception
   (à expliquer).
 - La validation classe bien les modèles mais reste optimiste sur le niveau absolu (Kaggle ≈ validation + 0,036 pour
-  v1 et v2, + 0,008 pour la v3). L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué**
+  v1 et v2, + 0,008 pour la v3, + 0,006 pour la v4 : gain v4 de 0,0029 sur Kaggle pour 0,0013 en validation). L'écart de la v3 (gain 0,030 sur Kaggle contre 0,001 en validation) est **expliqué**
   (notebook 10) : les fermetures d'août 2016 des magasins 18 et 25 avaient appris à la v2 « fin août → presque rien »
   via `store_nbr` + calendrier ; le test tombe à la date anniversaire, aucune fenêtre de validation ne pouvait le voir.
 - **Contrôle avant chaque soumission** : comparer, magasin par magasin, le niveau prévu sur le test (moyenne de
   log1p) au niveau récent (19/07 → 15/08/2017) ; un écart > ~0,1 en log doit s'expliquer (cf. notebook 10, partie 1).
 
-## Résultats (02/12/2026)
+## Résultats (03/12/2026)
 
 | Étape | Notebook | Validation (5 fenêtres) | Kaggle public |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 | v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
 | v2 : modèles par horizon (4 groupes) | 06 | 0,3863 | 0,4227 |
 | v3 : v2 + entraînement sans les jours de fermeture | 07, 09 | 0,3853 | 0,3928 |
-| **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11 | **0,3839** | |
+| **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11, 12 | **0,3839** | **0,3900** |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -89,8 +89,7 @@ le plus en mélange (corrélation 0,97-0,98). Mélange retenu, `experiments/ense
 
 ## En cours (03/12/2026)
 
-- Soumission v4 prête (`submissions/submission_v4_melange.csv`, notebook 12), contrôles OK, **non soumise** : attendre la
-  demande. Ensuite : étape 1 du plan (période d'entraînement, pondération).
+- v4 soumise (Kaggle 0,3900). Prochaine étape : étape 1 du plan (période d'entraînement, pondération).
 
 ## Prochaines étapes
 
