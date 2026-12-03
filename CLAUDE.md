@@ -93,8 +93,7 @@ séisme et casse la fenêtre 2016 (+0,022). Options de `fit` : `train_days`, `ha
 
 ## En cours (03/12/2026)
 
-- Étape « période » faite (notebook 13). v5 = v4 avec `half_life=180` pour les 4 membres : fichier à préparer
-  (notebook 14), soumission sur demande.
+- v5 prête (`submissions/submission_v5_demi_vie.csv`, notebook 14), contrôles OK, **non soumise** : attendre la demande.
 
 ## Prochaines étapes
 
