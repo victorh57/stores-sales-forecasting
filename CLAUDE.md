@@ -57,7 +57,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 ## Expériences (`experiments/`) et modèle de référence
 
 - Un script par étude, lancé depuis la racine : `ablation.py`, `extra_features.py` (05), `cleaning.py` (07),
-  `tuning.py` (08), `closures.py` (10), `ensembles.py` (11, 13), `training_period.py` (13). Option `--horizon` pour les
+  `tuning.py` (08), `closures.py` (10), `ensembles.py` (11, 13), `training_period.py` (13), `school.py` (15). Option `--horizon` pour les
   modèles par horizon. Scores dans `reports/results/*.csv` (versionnés), prévisions dans `data/processed/*.pkl`
   (non versionnées : `ensembles_preds[_horizon].pkl` contient les membres de la v4 sur les 5 fenêtres).
 - **Modèle de référence = v4** : 4 membres par horizon (`ensembles.MEMBERS` « réf g0 », « mf 0,5 g0 », « relatif
@@ -122,9 +122,19 @@ Décomposition de l'erreur du mélange v4 (revue du 03/12/2026, `ensembles_preds
   gagner que 0,0064 au total ;
 - erreurs des 4 membres corrélées à 0,972-0,994 : le mélange manque de diversité.
 
+Rentrée scolaire (notebook 15) : dans la Sierra (~30 magasins, pic août-septembre ; `season_stores` du notebook),
+2017 a ~5 jours d'avance sur 2016 et une amplitude ×1,6 en log ; pic attendu vers le 31/08 alors que la v4 prévoit un
+niveau plat (~2,6). La v4 surestimait la fin août 2016 et sous-estimait la montée 2017. **Aucune correction ne passe
+la validation** : analogue saisonnier (multiplicatif ou additif) et variables « an dernier » (`school.py`) aident en
+2016 mais dégradent 31/07 → 15/08/2017 (+0,023 sur la famille) : la date d'une rentrée ne se prévoit pas avec deux
+rentrées d'historique. Enjeu sur le test : 1,7 % des lignes, 0,005 à 0,02 de RMSLE dans un sens inconnu (mesurable
+seulement par une soumission de diagnostic). Le 16/08/2017 a des promotions hors de tout l'historique 2017
+(SCHOOL 13,6 contre 3,0 au plus ; PRODUCE 223 contre 112) : risque noté, sans action.
+
 ## En cours (03/12/2026)
 
-- Plan revu (ci-dessous) ; prochaine étape : étape 1, notebook 15 (diagnostic de la rentrée scolaire).
+- Étape 1 faite (notebook 15 : rien de retenu, v4 inchangée). Prochaine étape : étape 2, un membre différent pour
+  le mélange (perte Poisson, modèle sans identifiants).
 
 ## Prochaines étapes
 
@@ -132,12 +142,8 @@ Plan issu de la revue du 03/12/2026. Tri rapide avec `gbm()` (retard 16), confir
 `gbm_by_horizon`, toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange v4
 (`ensembles.blend_scores`).
 
-1. **Rentrée scolaire (SCHOOL AND OFFICE SUPPLIES), priorité** : notebook 15 de diagnostic (profils 2015-2017 par
-   groupe de magasins, erreur v4 jour par jour sur les fenêtres 2016-08 et 2017-07-31, prévision v4 du test comparée
-   au profil 2016). Variables candidates dans `add_extra_features` : « an dernier » (`ly_level`, `ly_ramp`, jugées
-   jusqu'ici sur la moyenne globale seulement), calendrier scolaire du magasin déduit des ventes ≤ `known_until`,
-   écart de niveau à l'an dernier. Script `experiments/school.py` avec scores globaux **et** de la famille.
-   Critère « règle rare » : gain sur la famille, aucune fenêtre dégradée au global.
+1. ~~Rentrée scolaire~~ : faite (notebook 15), aucune correction retenue. Option : soumission de diagnostic
+   (v4 + recalage de la Sierra en fin août) pour mesurer l'enjeu sur Kaggle, sur demande.
 2. **Un membre différent pour le mélange** : tri au retard 16 en mélangeant chaque candidat aux membres de
    `ensembles_preds.pkl`. Candidats : perte Poisson sur les ventes brutes (option `target` à ajouter à `fit`),
    modèle sans identifiants. Retenu si le mélange s'améliore sur 4 fenêtres sur 5.
