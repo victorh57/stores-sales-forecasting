@@ -170,7 +170,7 @@ def baseline(df, fit_end):
     return horizon
 
 
-def backtest(raw, fit_ends, build_df, models):
+def backtest(raw, fit_ends, build_df, models, verbose=True):
     """Évalue des modèles sur plusieurs fenêtres de 16 jours.
 
     - `fit_ends` : {nom de la fenêtre: fin de l'entraînement} (cf. `evaluate.BACKTEST_FIT_ENDS`) ;
@@ -182,15 +182,21 @@ def backtest(raw, fit_ends, build_df, models):
     Renvoie (scores, prévisions). `scores` a une ligne par (modèle, fenêtre) : la RMSLE hors fermetures
     imprévisibles (celle qui sert à comparer des modèles), la RMSLE toutes lignes et la part de lignes
     exclues. `prévisions` concatène les horizons, avec les colonnes `model`, `window` et
-    `unforeseen_closure`."""
+    `unforeseen_closure`. Si `verbose`, affiche une ligne par (fenêtre, modèle) terminé, pour suivre l'avancement."""
+    import time
     from .evaluate import unforeseen_closures, window_scores
     rows, preds = [], []
+    start, done, total = time.time(), 0, len(fit_ends) * len(models)
     for window, fit_end in fit_ends.items():
         df = build_df(raw, fit_end)
         for name, model in models.items():
             h = model(df, fit_end)
             closure = unforeseen_closures(df, h, fit_end)
             rows.append({'model': name, 'window': window, **window_scores(h, closure)})
+            done += 1
+            if verbose:
+                print(f'[{done}/{total}, {(time.time() - start) / 60:.0f} min] {window} · {name} : '
+                      f"RMSLE {rows[-1]['RMSLE']:.4f}", flush=True)
             preds.append(h.assign(model=name, window=window, unforeseen_closure=closure))
     return pd.DataFrame(rows), pd.concat(preds, ignore_index=True)
 
