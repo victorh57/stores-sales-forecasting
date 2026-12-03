@@ -95,6 +95,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 | v3 : v2 + entraînement sans les jours de fermeture | 07, 09 | 0,3853 | 0,3928 |
 | **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11, 12 | **0,3839** | **0,3900** |
 | v5 : v4 + pondération des lignes récentes (demi-vie 180 j), non retenue | 13, 14 | 0,3823 | 0,3907 |
+| Diagnostic : v4 + SCHOOL relevée dans la Sierra du 24 au 31/08 (`submission_rentree.py`) | 15 | | 0,3915 |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -131,7 +132,10 @@ niveau plat (~2,6). La v4 surestimait la fin août 2016 et sous-estimait la mont
 la validation** : analogue saisonnier (multiplicatif ou additif) et variables « an dernier » (`school.py`) aident en
 2016 mais dégradent 31/07 → 15/08/2017 (+0,023 sur la famille) : la date d'une rentrée ne se prévoit pas avec deux
 rentrées d'historique. Enjeu sur le test : 1,7 % des lignes, 0,005 à 0,02 de RMSLE dans un sens inconnu (mesurable
-seulement par une soumission de diagnostic). Le 16/08/2017 a des promotions hors de tout l'historique 2017
+seulement par une soumission de diagnostic). **Soumission de diagnostic : 0,3915 contre 0,3900** (240 lignes
+relevées de +0,01 à +0,72 en log) : la partie publique couvre bien ces jours, et la rentrée 2017 n'a pas continué à
+monter comme en 2016 ; la v4 n'y sous-estime pas. Ne pas corriger la rentrée, et ne pas tenter l'inverse (ce serait
+régler le modèle sur le classement public). Le 16/08/2017 a des promotions hors de tout l'historique 2017
 (SCHOOL 13,6 contre 3,0 au plus ; PRODUCE 223 contre 112) : risque noté, sans action.
 
 Diversité (notebook 16, retard 16) : le membre « poisson » est le plus différent (erreurs corrélées à 0,93-0,96)
@@ -143,14 +147,12 @@ modèle (biais de juin-juillet), absorbé à la dernière fenêtre (+0,05) : pas
 ## En cours (03/12/2026)
 
 - Plan du 03/12/2026 terminé (notebooks 15 et 16) : aucune variante ne passe la validation, **la v4 reste la
-  référence**, pas de v6. Fichier de soumission de diagnostic préparé (`experiments/submission_rentree.py`), non
-  soumis : à soumettre seulement sur demande.
+  référence**, pas de v6. Soumission de diagnostic de la rentrée : 0,3915 (pire que la v4), hypothèse réfutée.
 
 ## Prochaines étapes
 
 Plan du 03/12/2026 : rentrée scolaire (15), membre Poisson / sans identifiants (16), GROCERY II (16) — tous faits,
 rien de retenu. Pistes restantes :
 
-1. Soumission de diagnostic (sur demande) : v4 + recalage à la hausse de SCHOOL AND OFFICE SUPPLIES dans la Sierra en
-   fin août (analogue additif du notebook 15). Seule façon de mesurer l'enjeu de la rentrée (0,005 à 0,02).
+1. ~~Soumission de diagnostic de la rentrée~~ : faite, 0,3915 (v4 : 0,3900), recalage non retenu.
 2. Nouvelle revue de l'erreur si l'on veut continuer : les gains restants en validation sont tous ≤ 0,001.
