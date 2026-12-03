@@ -111,18 +111,35 @@ modèle. Leçon : un gain concentré sur 2 fenêtres ne suffit pas, même sans d
 4 fenêtres sur 5. 90 j surpondère le séisme et casse la fenêtre 2016 (+0,022). Options de `fit` : `train_days`,
 `half_life` (non utilisées).
 
+Décomposition de l'erreur du mélange v4 (revue du 03/12/2026, `ensembles_preds_horizon.pkl`) :
+- erreur presque plate sur l'horizon (0,370-0,377 aux jours 1-4, 0,400 au jour 16) : découper davantage les
+  premiers jours rapporterait ≤ 0,001 → **groupes d'horizon plus fins abandonnés** ;
+- SCHOOL AND OFFICE SUPPLIES : RMSLE 0,889 (biais −0,27) sur 31/07 → 15/08/2017, contre 0,375 pour le reste ;
+  rentrée 2017 plus précoce et plus forte qu'en 2016 (log1p moyen du 01 au 15/08 : 1,51 contre 0,87) ; en 2016 la
+  hausse a duré jusqu'au début septembre, donc **le test tombe en plein pic**. Deux calendriers dans les données :
+  pic avril-mai (~21 magasins, Costa) ou août-septembre (~30, Sierra) ;
+- GROCERY II : biais négatif sur 4 fenêtres sur 5 ; retirer tous les biais famille × fenêtre (oracle) ne ferait
+  gagner que 0,0064 au total ;
+- erreurs des 4 membres corrélées à 0,972-0,994 : le mélange manque de diversité.
+
 ## En cours (03/12/2026)
 
-- v5 soumise (0,3907, moins bien que la v4 : 0,3900) ; la v4 reste la référence. Prochaine étape : groupes d'horizon
-  plus fins (étape 1 ci-dessous), à comparer au mélange v4 sans pondération.
+- Plan revu (ci-dessous) ; prochaine étape : étape 1, notebook 15 (diagnostic de la rentrée scolaire).
 
 ## Prochaines étapes
 
-Plan issu de la revue du 02/12/2026 (faites : biais, nettoyage, réglages, soumission v3, écart de la v3, ensembles
-et cible relative, période d'entraînement). Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues
-avec `gbm_by_horizon`, toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange v4.
+Plan issu de la revue du 03/12/2026. Tri rapide avec `gbm()` (retard 16), confirmation des variantes retenues avec
+`gbm_by_horizon`, toujours avec `exclude=anomalous_rows` ; vérifier ensuite que le gain survit au mélange v4
+(`ensembles.blend_scores`).
 
-1. Affiner le début de l'horizon : groupes `[(1, 1), (2, 2), (3, 4), (5, 8), (9, 12), (13, 16)]` (option `groups`
-   de `gbm_by_horizon` ; pas de tri possible au retard 16, ≈ 40 min par membre).
-2. Familles mal prévues : SCHOOL AND OFFICE SUPPLIES (rentrée), GROCERY II (sous-estimée).
-3. Retester les agrégats (`add_extra_features`) avec le meilleur modèle, puis soumission (sur demande).
+1. **Rentrée scolaire (SCHOOL AND OFFICE SUPPLIES), priorité** : notebook 15 de diagnostic (profils 2015-2017 par
+   groupe de magasins, erreur v4 jour par jour sur les fenêtres 2016-08 et 2017-07-31, prévision v4 du test comparée
+   au profil 2016). Variables candidates dans `add_extra_features` : « an dernier » (`ly_level`, `ly_ramp`, jugées
+   jusqu'ici sur la moyenne globale seulement), calendrier scolaire du magasin déduit des ventes ≤ `known_until`,
+   écart de niveau à l'an dernier. Script `experiments/school.py` avec scores globaux **et** de la famille.
+   Critère « règle rare » : gain sur la famille, aucune fenêtre dégradée au global.
+2. **Un membre différent pour le mélange** : tri au retard 16 en mélangeant chaque candidat aux membres de
+   `ensembles_preds.pkl`. Candidats : perte Poisson sur les ventes brutes (option `target` à ajouter à `fit`),
+   modèle sans identifiants. Retenu si le mélange s'améliore sur 4 fenêtres sur 5.
+3. **GROCERY II** : diagnostic court du biais négatif ; n'agir que si la cause est nette.
+4. Soumission v6 (sur demande) : contrôle magasin par magasin + contrôle spécifique de SCHOOL sur le test.
