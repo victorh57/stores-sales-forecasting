@@ -182,7 +182,7 @@ propres à 2017. Décision : on garde la v4 (meilleur score Kaggle constaté).
 ## État du projet (04/12/2026) : clôturé
 
 - Projet clôturé à la demande de l'utilisateur. **Soumission finale : v4** (`submissions/submission_v4_melange.csv`,
-  Kaggle 0,3900) ; à sélectionner comme soumission finale sur Kaggle si ce n'est pas fait.
+  Kaggle 0,3900), sélectionnée comme soumission finale sur Kaggle le 04/12/2026.
 - Synthèse : `reports/synthese.md` ; tableau des résultats dans `README.md`.
 
 ## Si le projet reprend
