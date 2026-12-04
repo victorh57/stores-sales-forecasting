@@ -40,16 +40,23 @@ kaggle competitions download -c store-sales-time-series-forecasting -p data/raw
 unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 ```
 
-## Avancement
+## Résultats
 
-| Étape | Notebook | Résultat |
-|---|---|---|
-| Analyse exploratoire | `notebooks/01_exploration.ipynb` | données faussées avant le 01/06/2015, cible en `log1p`, saisonnalités |
-| Validation et modèles de référence | `notebooks/02_baselines.ipynb` | RMSLE validation : moyenne 0,524 → gradient boosting **0,404** |
-| Première soumission Kaggle | `notebooks/03_submission.ipynb` | RMSLE Kaggle (public) : **0,431** |
-| Validation sur 5 fenêtres de 16 jours | `notebooks/04_backtest.ipynb` | RMSLE moyenne (5 fenêtres) : référence 0,437 → gradient boosting **0,390** |
-| Étude des variables | `notebooks/05_variables.ipynb` | aucune variable nuisible ; promotions, identifiants, calendrier indispensables ; nouveaux groupes sans effet |
-| Modèles par horizon (4 groupes de jours) | `notebooks/06_horizon.ipynb` | RMSLE moyenne (5 fenêtres) : 0,390 → **0,386** ; Kaggle (public) : 0,431 → **0,423** |
+**Modèle final (v4) : RMSLE 0,3839 en validation, 0,3900 sur le classement public Kaggle.**
+Synthèse complète (ce qui a marché, ce qui n'a pas marché, leçons) : [`reports/synthese.md`](reports/synthese.md).
+
+| Étape | Notebook | Validation (5 fenêtres) | Kaggle public |
+|---|---|---|---|
+| Exploration, modèles de référence | 01, 02, 04 | 0,437 (moyenne + jour de semaine) | |
+| v1 : gradient boosting, retard 16 j | 03 | 0,3904 | 0,4312 |
+| Étude des variables | 05 | promotions, identifiants, calendrier indispensables | |
+| v2 : un modèle par groupe de jours de l'horizon | 06 | 0,3863 | 0,4227 |
+| v3 : entraînement sans les jours de fermeture | 07, 09, 10 | 0,3853 | 0,3928 |
+| Réglages des hyperparamètres (plateau) | 08 | ±0,001 | |
+| **v4 : mélange de 4 modèles par horizon** | 11, 12 | **0,3839** | **0,3900** |
+| v5 : pondération des lignes récentes (non retenue) | 13, 14 | 0,3823 | 0,3907 |
+| Rentrée scolaire, diversité du mélange (non retenues) | 15, 16 | | 0,3915 (diagnostic) |
+| v6 : historique long 2013-2015 (non retenue) | 17, 18 | 0,3796 | 0,3920 |
 
 Validation : 5 fenêtres de 16 jours (4 quinzaines consécutives de juin à août 2017, et 16 → 31/08/2016),
 entraînement sur les données antérieures à chaque fenêtre. Les jours de fermeture imprévisible (magasin qui
@@ -59,4 +66,4 @@ Règles appliquées aux prévisions (`src.model.apply_dead_rule`) : 0 pour les s
 28 derniers jours connus, et pour les magasins fermés le dernier jour connu.
 Les promotions non enregistrées (142 magasin-jours à 0 promotion ou presque, sans baisse des ventes, dont 5 dans le test)
 sont détectées et remplacées dans `src/data.py` (tests : `python -m pytest`).
-Le code partagé est dans `src/` : `data.py` (chargement, panel, correction des promotions), `features.py` (variables), `evaluate.py` (métrique, dates).
+Le code partagé est dans `src/` : `data.py` (chargement, panel, correction des promotions, historique long), `features.py` (variables), `evaluate.py` (métrique, fenêtres de validation), `model.py` (entraînement, modèles par horizon, évaluation). Les expériences longues sont dans `experiments/` (le mélange v4 : `experiments/ensembles.py`).

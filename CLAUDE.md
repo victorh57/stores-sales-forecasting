@@ -179,14 +179,13 @@ favorable), et plus d'historique aide nettement. Ces fenêtres n'expliquent donc
 la v6 : écarts de 0,0007 et 0,002 probablement dans le bruit du classement public (une partie des 16 jours), ou
 propres à 2017. Décision : on garde la v4 (meilleur score Kaggle constaté).
 
-## En cours (04/12/2026)
+## État du projet (04/12/2026) : clôturé
 
-- Validation sur les fins d'août 2014-2015 faite (voir constats) : n'explique pas les pertes Kaggle. La v4 reste la
-  soumission de référence. Prochaine étape proposée : synthèse du projet, ou v6 avec PRODUCE masquée par magasin.
+- Projet clôturé à la demande de l'utilisateur. **Soumission finale : v4** (`submissions/submission_v4_melange.csv`,
+  Kaggle 0,3900) ; à sélectionner comme soumission finale sur Kaggle si ce n'est pas fait.
+- Synthèse : `reports/synthese.md` ; tableau des résultats dans `README.md`.
 
-## Prochaines étapes
+## Si le projet reprend
 
-1. Sélectionner la v4 comme soumission finale sur Kaggle.
-2. Option : masquer aussi les faux zéros magasin × famille (PRODUCE 2013-2015) dans le panel long, puis v6 bis
-   (≈ 2 h par horizon + 40 min de soumission + 1 soumission Kaggle).
-3. Synthèse du projet (ce qui a marché, ce qui n'a pas marché, pourquoi).
+1. Masquer les faux zéros magasin × famille (PRODUCE 2013-2015) dans le panel long, puis v6 bis (≈ 3 h de calcul,
+   1 soumission Kaggle).
