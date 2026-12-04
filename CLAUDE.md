@@ -22,7 +22,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
   `.venv\Scripts\kaggle competitions download -c store-sales-time-series-forecasting -p data/raw`.
 - **LightGBM ne fonctionne pas** (Visual C++ Redistributable absent) : on utilise `HistGradientBoostingRegressor`
   de scikit-learn.
-- Tests : `.venv\Scripts\python -m pytest` (39 tests, ~3 s). Les lancer avant tout commit.
+- Tests : `.venv\Scripts\python -m pytest` (45 tests, ~3 s). Les lancer avant tout commit.
 - Calculs longs : un entraînement ≈ 45 s ; une évaluation sur 5 fenêtres ≈ 5 min par modèle simple, ≈ 25 min par
   modèle par horizon (≈ 1 h 40 pour les 4 membres du mélange v4) ; fichier de soumission v4 ≈ 20 min. Les lancer en
   arrière-plan ; `backtest` affiche une ligne par (fenêtre, modèle) terminé. **La mise en veille du PC suspend les
@@ -96,6 +96,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 | **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11, 12 | **0,3839** | **0,3900** |
 | v5 : v4 + pondération des lignes récentes (demi-vie 180 j), non retenue | 13, 14 | 0,3823 | 0,3907 |
 | Diagnostic : v4 + SCHOOL relevée dans la Sierra du 24 au 31/08 (`submission_rentree.py`) | 15 | | 0,3915 |
+| **v6 : v4 entraînée sur l'historique long (2013 →, mois morts masqués, demi-vie 365 j)** | 17, 18 | **0,3796** | (en attente) |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -156,13 +157,19 @@ familles à mois morts ; promotions inconnues avant le 01/04/2014). Options : `b
 promo_start=PROMO_START, start=LONG_START)`, `fit(train_start=...)`, `experiments/long_history.py` (notebook 17) ;
 groupe de variables « niveau » (moyennes exponentielles, médiane, moyenne des jours avec vente).
 
-## En cours (03/12/2026)
+Variables « niveau » (retard 16) : −0,0003, 2 fenêtres sur 5 : non retenues.
+Historique long (notebook 17) : panel seul −0,0001 ; entraînement dès 2013-06 −0,0030 (5/5) ; avec demi-vie 365 j
+−0,0042 (5/5). Par horizon, chaque membre v4 gagne ; **mélange des 4 membres longs 0,3796 contre 0,3839 (−0,0043,
+5/5 fenêtres)** ; mélange court + long (8 membres) −0,0028 seulement. Exception à la règle (gain systématique au
+retard 16 et dans le mélange) : **v6 retenue** (`notebooks/18_soumission_v6.ipynb`, `LONG_KW = dict(train_start=
+LONG_TRAIN_START, half_life=365)`, panel `long_history.long_df_lag`).
 
-- Plan « réflexion approfondie » en cours : variables de niveau (`extra_features.py --groups niveau --exclude`) et
-  historique long (`long_history.py`), puis v6 et soumission Kaggle (demandée par l'utilisateur).
+## En cours (04/12/2026)
+
+- Notebook 18 (soumission v6) en exécution, puis soumission Kaggle de `submissions/submission_v6_historique_long.csv`
+  (demandée par l'utilisateur) et report du score dans le tableau.
 
 ## Prochaines étapes
 
-1. Historique long (notebook 17) : tri au retard 16, confirmation par horizon si gain, mélange.
-2. Variables « niveau » au retard 16.
-3. v6 = meilleure combinaison (+ 3 graines par membre si une v6 est préparée), contrôles, soumission.
+1. Soumettre la v6 et comparer à la v4 (0,3900).
+2. Si la v6 gagne sur Kaggle : explorer d'autres demi-vies sur le panel long (ex. 540, 730 j) et 3 graines par membre.
