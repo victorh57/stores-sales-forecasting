@@ -78,5 +78,6 @@ Le modèle est proche de son plafond avec ces données.
 - Masquer les faux zéros magasin × famille dans le panel long, puis refaire la v6.
 - Avec plus d'années d'historique, modéliser explicitement la rentrée scolaire (Sierra et Costa).
 
-Détails : un notebook par étape dans `notebooks/` (01 → 18), scripts dans `experiments/`, scores dans
-`reports/results/`.
+Détails : les notebooks de la chaîne v4 dans `notebooks/` (01, 04, 05, 06, 07, 11, et 12 qui fabrique le fichier),
+les études non retenues et anciennes soumissions dans `notebooks/archives/` ; scripts dans `experiments/`, scores
+dans `reports/results/`.

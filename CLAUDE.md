@@ -161,7 +161,7 @@ Variables « niveau » (retard 16) : −0,0003, 2 fenêtres sur 5 : non retenues
 Historique long (notebook 17) : panel seul −0,0001 ; entraînement dès 2013-06 −0,0030 (5/5) ; avec demi-vie 365 j
 −0,0042 (5/5). Par horizon, chaque membre v4 gagne ; **mélange des 4 membres longs 0,3796 contre 0,3839 (−0,0043,
 5/5 fenêtres)** ; mélange court + long (8 membres) −0,0028 seulement. Exception à la règle (gain systématique au
-retard 16 et dans le mélange) : v6 préparée (`notebooks/18_soumission_v6.ipynb`, contrôles magasin bons : aucun écart
+retard 16 et dans le mélange) : v6 préparée (`notebooks/archives/18_soumission_v6.ipynb`, contrôles magasin bons : aucun écart
 > 0,1, v6 − v4 ≤ 0,011). **Mais Kaggle 0,3920 contre 0,3900 (+0,0020) : v6 non retenue, la v4 reste le meilleur
 modèle.** Deuxième fois (après la v5) qu'un changement de pondération temporelle / période d'entraînement gagne
 5/5 en validation et perd sur Kaggle : la partie publique (fin août 2017, rentrée, promotions hors historique du
@@ -184,6 +184,9 @@ propres à 2017. Décision : on garde la v4 (meilleur score Kaggle constaté).
 - Projet clôturé à la demande de l'utilisateur. **Soumission finale : v4** (`submissions/submission_v4_melange.csv`,
   Kaggle 0,3900), sélectionnée comme soumission finale sur Kaggle le 04/12/2026.
 - Synthèse : `reports/synthese.md` ; tableau des résultats dans `README.md`.
+- `notebooks/` ne garde que la chaîne v4 (01, 04, 05, 06, 07, 11, 12 ; le 12 fabrique le fichier v4 et compare à la
+  v3 seulement si son fichier existe). Les autres numéros cités dans ce fichier sont dans `notebooks/archives/`
+  (chemins relatifs adaptés : `../..`).
 
 ## Si le projet reprend
 

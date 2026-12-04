@@ -13,7 +13,8 @@ Métrique d'évaluation : RMSLE.
 ├── data/
 │   ├── raw/          # Données brutes téléchargées depuis Kaggle (non versionnées)
 │   └── processed/    # Données nettoyées / transformées (non versionnées)
-├── notebooks/        # Notebooks d'exploration et d'analyse
+├── notebooks/        # Notebooks de la chaîne v4 (01, 04, 05, 06, 07, 11, 12)
+│   └── archives/     # Études non retenues et anciennes soumissions
 ├── src/              # Code Python réutilisable (préparation, features, modèles)
 ├── experiments/      # Scripts d'expériences longues (résultats dans reports/results/)
 ├── models/           # Modèles entraînés (non versionnés)
@@ -44,6 +45,9 @@ unzip data/raw/store-sales-time-series-forecasting.zip -d data/raw
 
 **Modèle final (v4) : RMSLE 0,3839 en validation, 0,3900 sur le classement public Kaggle.**
 Synthèse complète (ce qui a marché, ce qui n'a pas marché, leçons) : [`reports/synthese.md`](reports/synthese.md).
+
+Le fichier de la v4 se reproduit avec `notebooks/12_soumission_v4.ipynb` (≈ 20 min). Les notebooks 01, 04, 05, 06,
+07 et 11 justifient ses choix ; les autres (études non retenues, anciennes soumissions) sont dans `notebooks/archives/`.
 
 | Étape | Notebook | Validation (5 fenêtres) | Kaggle public |
 |---|---|---|---|
