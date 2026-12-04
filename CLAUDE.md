@@ -168,13 +168,25 @@ modèle.** Deuxième fois (après la v5) qu'un changement de pondération tempor
 16/08) réagit mal à un poids accru du passé lointain. Leçon : se méfier des variantes « période / poids » ; la
 validation ne les départage pas fiablement.
 
+Fins d'août 2014 et 2015 (`experiments/august_windows.py`, panel long, retard 16, une seule fois 14 mois / 26 mois
+d'historique) : il faut d'abord retirer les lignes imprévisibles (`clean_scores` : mois morts, séries sans vente sur
+28 j, magasins pas encore ouverts ; 42 % des lignes en 2014, 14 % en 2015). **Faux zéros magasin × famille avant
+mi-2015, surtout PRODUCE** (228 magasin-mois en 2013, 115 en 2014, 121 en 2015, aucun ensuite) : non masqués par
+`mask_dead_months` (qui ne voit que les mois morts de toute une famille), donc présents dans l'entraînement de la v6.
+Résultats hors PRODUCE (12 derniers mois / tout / demi-vie 365 / demi-vie 180) : 2014 0,4135 / 0,3837 / 0,3824 /
+0,3840 ; 2015 0,4357 / 0,4326 / 0,4324 / 0,4300. **La pondération ne perd pas en fin d'août** (neutre ou légèrement
+favorable), et plus d'historique aide nettement. Ces fenêtres n'expliquent donc pas les pertes Kaggle de la v5 et de
+la v6 : écarts de 0,0007 et 0,002 probablement dans le bruit du classement public (une partie des 16 jours), ou
+propres à 2017. Décision : on garde la v4 (meilleur score Kaggle constaté).
+
 ## En cours (04/12/2026)
 
-- Plan « réflexion approfondie » terminé : variables « niveau » non retenues ; historique long (v6) meilleur en
-  validation (0,3796) mais moins bon sur Kaggle (0,3920 contre 0,3900). La v4 reste la soumission de référence.
+- Validation sur les fins d'août 2014-2015 faite (voir constats) : n'explique pas les pertes Kaggle. La v4 reste la
+  soumission de référence. Prochaine étape proposée : synthèse du projet, ou v6 avec PRODUCE masquée par magasin.
 
 ## Prochaines étapes
 
-1. Choisir la v4 comme soumission finale sur Kaggle (sélection des soumissions).
-2. Pistes restantes, à faible espérance : comprendre pourquoi les variantes « période / poids » ne se transfèrent
-   pas (comparer v4, v5, v6 jour par jour sur le test, sans les régler sur le classement public).
+1. Sélectionner la v4 comme soumission finale sur Kaggle.
+2. Option : masquer aussi les faux zéros magasin × famille (PRODUCE 2013-2015) dans le panel long, puis v6 bis
+   (≈ 2 h par horizon + 40 min de soumission + 1 soumission Kaggle).
+3. Synthèse du projet (ce qui a marché, ce qui n'a pas marché, pourquoi).
