@@ -96,7 +96,7 @@ Compétition Kaggle `store-sales-time-series-forecasting` : prévoir `sales` par
 | **v4 : mélange de 4 modèles par horizon (v3, `max_features 0,5`, 2 cibles relatives)** | 11, 12 | **0,3839** | **0,3900** |
 | v5 : v4 + pondération des lignes récentes (demi-vie 180 j), non retenue | 13, 14 | 0,3823 | 0,3907 |
 | Diagnostic : v4 + SCHOOL relevée dans la Sierra du 24 au 31/08 (`submission_rentree.py`) | 15 | | 0,3915 |
-| **v6 : v4 entraînée sur l'historique long (2013 →, mois morts masqués, demi-vie 365 j)** | 17, 18 | **0,3796** | (en attente) |
+| v6 : v4 entraînée sur l'historique long (2013 →, mois morts masqués, demi-vie 365 j), non retenue | 17, 18 | 0,3796 | 0,3920 |
 
 Constats clés : promotions, identifiants et calendrier sont les variables indispensables (notebook 05) ; aucune
 nouvelle variable testée (agrégats, an dernier, pétrole, transactions) n'a d'effet ; les fermetures de magasins
@@ -161,15 +161,20 @@ Variables « niveau » (retard 16) : −0,0003, 2 fenêtres sur 5 : non retenues
 Historique long (notebook 17) : panel seul −0,0001 ; entraînement dès 2013-06 −0,0030 (5/5) ; avec demi-vie 365 j
 −0,0042 (5/5). Par horizon, chaque membre v4 gagne ; **mélange des 4 membres longs 0,3796 contre 0,3839 (−0,0043,
 5/5 fenêtres)** ; mélange court + long (8 membres) −0,0028 seulement. Exception à la règle (gain systématique au
-retard 16 et dans le mélange) : **v6 retenue** (`notebooks/18_soumission_v6.ipynb`, `LONG_KW = dict(train_start=
-LONG_TRAIN_START, half_life=365)`, panel `long_history.long_df_lag`).
+retard 16 et dans le mélange) : v6 préparée (`notebooks/18_soumission_v6.ipynb`, contrôles magasin bons : aucun écart
+> 0,1, v6 − v4 ≤ 0,011). **Mais Kaggle 0,3920 contre 0,3900 (+0,0020) : v6 non retenue, la v4 reste le meilleur
+modèle.** Deuxième fois (après la v5) qu'un changement de pondération temporelle / période d'entraînement gagne
+5/5 en validation et perd sur Kaggle : la partie publique (fin août 2017, rentrée, promotions hors historique du
+16/08) réagit mal à un poids accru du passé lointain. Leçon : se méfier des variantes « période / poids » ; la
+validation ne les départage pas fiablement.
 
 ## En cours (04/12/2026)
 
-- Notebook 18 (soumission v6) en exécution, puis soumission Kaggle de `submissions/submission_v6_historique_long.csv`
-  (demandée par l'utilisateur) et report du score dans le tableau.
+- Plan « réflexion approfondie » terminé : variables « niveau » non retenues ; historique long (v6) meilleur en
+  validation (0,3796) mais moins bon sur Kaggle (0,3920 contre 0,3900). La v4 reste la soumission de référence.
 
 ## Prochaines étapes
 
-1. Soumettre la v6 et comparer à la v4 (0,3900).
-2. Si la v6 gagne sur Kaggle : explorer d'autres demi-vies sur le panel long (ex. 540, 730 j) et 3 graines par membre.
+1. Choisir la v4 comme soumission finale sur Kaggle (sélection des soumissions).
+2. Pistes restantes, à faible espérance : comprendre pourquoi les variantes « période / poids » ne se transfèrent
+   pas (comparer v4, v5, v6 jour par jour sur le test, sans les régler sur le classement public).
